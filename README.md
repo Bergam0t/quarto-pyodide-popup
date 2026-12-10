@@ -1,0 +1,85 @@
+# pyodide-popup
+
+A Quarto extension for revealjs presentations: bring up a Python window over
+your slides, demonstrate something, and dismiss it again. Python runs in the
+browser with [Pyodide](https://pyodide.org), so there is no server to set up.
+
+## Install
+
+Copy `_extensions/pyodide-popup` into your project's `_extensions` folder, then:
+
+```yaml
+filters:
+  - pyodide-popup
+```
+
+## Using it
+
+### The scratchpad (for whoever is presenting)
+
+Open it with **Y**, the faint **Py** button in the bottom-left corner, or
+**Python scratchpad** in the Tools menu.
+
+- It is blank the first time. After that it remembers your code and output,
+  including after a page reload (in that browser, for that deck).
+- **Clear** wipes the code, the output and the variables.
+- After a reload or a Stop, variables are gone: **Re-run all** brings them back.
+
+### "Try it" buttons (on a slide)
+
+````markdown
+```{.python .pyodide-try}
+for i in range(3):
+    print(i)
+```
+````
+
+This shows a button which opens the window with that code ready to run. Add
+`label="Run this"` to change the button text, and `show-code="true"` to show the
+code on the slide too. Each button has its own variables, and
+**Reset to original** restores its code.
+
+In any format other than revealjs the block stays an ordinary Python code block.
+
+### In the window
+
+| Do this | To |
+|---|---|
+| Ctrl+Enter or Shift+Enter | run the code, or just the selected part |
+| Stop | interrupt a stuck run (Python restarts) |
+| A− / A+ | change the text size |
+| Esc, ✕, or click outside | close |
+
+The value of the last line is shown, as in a notebook. pandas DataFrames show as
+tables and matplotlib figures appear in the output.
+
+## Options
+
+All optional.
+
+```yaml
+pyodide-popup:
+  key: y                # letter or digit that opens the scratchpad
+  menu: true            # Tools menu item
+  button: true          # corner button
+  preload: false        # idle: start Python in the background once the deck is ready
+  packages: [simpy]     # installed when Python starts
+  font-size: 20         # px
+  pyodide-version: "314.0.8"
+```
+
+Imports of packages that ship with Pyodide (numpy, pandas, matplotlib and so on)
+are loaded automatically. List anything else from PyPI under `packages`; it must
+be pure Python or built for Pyodide.
+
+## Good to know
+
+- Nothing is downloaded until the window is first opened, unless `preload: idle`.
+  The first start takes a while, so open it once before you present, or preload.
+- It needs an internet connection: Pyodide and the editor come from CDNs. If the
+  editor can't be loaded, a plain text box is used instead.
+- `input()` isn't available.
+
+## Test deck
+
+`quarto preview example-revealjs.qmd`

@@ -1,0 +1,202 @@
+-- pyodide-popup: a Python window you can bring up over a revealjs presentation,
+-- demonstrate something in, and dismiss again.
+--
+-- Usage:
+--
+--   filters:
+--     - pyodide-popup
+--
+-- Options (all optional):
+--
+--   pyodide-popup:
+--     key: "y"               # opens and closes the scratchpad (letter or digit)
+--     menu: true             # add an item to the Tools menu
+--     button: true           # small teacher button in the bottom-left corner
+--     preload: false         # false: load Python on first open. idle: warm up early
+--     packages: [numpy]      # installed when Python starts
+--     font-size: 20          # px
+--     pyodide-version: "314.0.8"
+--
+-- A "Try it" button on a slide, which opens the window with that code in it:
+--
+--   ```{.python .pyodide-try label="Try it" show-code="true"}
+--   print("hello")
+--   ```
+--
+-- The work is done in the browser by pyodide-popup.js; this filter only adds
+-- the script, passes the options to it and turns "Try it" blocks into buttons.
+
+local options = {
+  key = "y",
+  menu = true,
+  button = true,
+  preload = false,
+  packages = {},
+  fontSize = 20,
+  pyodideVersion = "314.0.8"
+}
+
+local snippet_count = 0
+
+local function warn(message)
+  quarto.log.warning("pyodide-popup: " .. message)
+end
+
+local function is_true(value)
+  if value == nil then
+    return false
+  end
+
+  if type(value) == "boolean" then
+    return value
+  end
+
+  return pandoc.utils.stringify(value) == "true"
+end
+
+local function read_options(meta)
+  local given = meta["pyodide-popup"]
+
+  if type(given) ~= "table" then
+    return
+  end
+
+  if given["key"] ~= nil then
+    local key = pandoc.utils.stringify(given["key"])
+    -- A single letter or digit: Reveal binds keys by key code, and other
+    -- characters don't map to one reliably across keyboard layouts
+    if key:match("^%w$") then
+      options.key = key:lower()
+    else
+      warn("key must be a single letter or digit, keeping '" .. options.key .. "'")
+    end
+  end
+
+  if given["menu"] ~= nil then
+    options.menu = is_true(given["menu"])
+  end
+
+  if given["button"] ~= nil then
+    options.button = is_true(given["button"])
+  end
+
+  if given["preload"] ~= nil then
+    local value = given["preload"]
+    if type(value) ~= "boolean" then
+      value = pandoc.utils.stringify(value)
+    end
+    options.preload = value == true or value == "true" or value == "idle"
+  end
+
+  if given["packages"] ~= nil then
+    local list = given["packages"]
+    if pandoc.utils.type(list) ~= "List" then
+      list = { list }
+    end
+    options.packages = {}
+    for _, item in ipairs(list) do
+      table.insert(options.packages, pandoc.utils.stringify(item))
+    end
+  end
+
+  if given["font-size"] ~= nil then
+    local size = tonumber((pandoc.utils.stringify(given["font-size"]):gsub("px$", "")))
+    if size then
+      options.fontSize = size
+    else
+      warn("font-size must be a number of pixels, keeping " .. options.fontSize)
+    end
+  end
+
+  if given["pyodide-version"] ~= nil then
+    local version = pandoc.utils.stringify(given["pyodide-version"])
+    if version:match("^[%w%.%-]+$") then
+      options.pyodideVersion = version
+    else
+      warn("pyodide-version looks wrong, keeping " .. options.pyodideVersion)
+    end
+  end
+end
+
+-- JSON that is safe inside a <script> element: with no "<" at all, the content
+-- can't close the element early
+local function script_json(value)
+  return (quarto.json.encode(value):gsub("<", "\\u003c"))
+end
+
+local function escape_html(text)
+  return (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
+end
+
+local function setup(meta)
+  if not quarto.doc.is_format("revealjs") then
+    return nil
+  end
+
+  read_options(meta)
+
+  quarto.doc.add_html_dependency({
+    name = "pyodide-popup",
+    version = "0.1.0",
+    scripts = { { path = "pyodide-popup.js", afterBody = true } },
+    stylesheets = { "pyodide-popup.css" }
+  })
+
+  local config = {
+    key = options.key,
+    menu = options.menu,
+    button = options.button,
+    preload = options.preload,
+    fontSize = options.fontSize,
+    pyodideVersion = options.pyodideVersion
+  }
+  -- Left out when empty, as an empty Lua table would encode as {} not []
+  if #options.packages > 0 then
+    config.packages = options.packages
+  end
+
+  quarto.doc.include_text(
+    "in-header",
+    "<script>window.PyodidePopupConfig = " .. script_json(config) .. ";</script>"
+  )
+
+  return nil
+end
+
+-- Outside revealjs the block is left as an ordinary Python code block
+local function try_it(block)
+  if not quarto.doc.is_format("revealjs") or not block.classes:includes("pyodide-try") then
+    return nil
+  end
+
+  snippet_count = snippet_count + 1
+
+  local label = block.attributes["label"] or "Try it"
+  local html = string.format(
+    '<div class="pyodide-popup-try-wrap">'
+      .. '<button type="button" class="pyodide-popup-try" data-snippet="%d">%s</button>'
+      .. '<script type="application/json" id="pyodide-popup-snippet-%d">%s</script>'
+      .. '</div>',
+    snippet_count,
+    escape_html(label),
+    snippet_count,
+    script_json({ code = block.text })
+  )
+  local button = pandoc.RawBlock("html", html)
+
+  if block.attributes["show-code"] ~= "true" then
+    return button
+  end
+
+  local shown = block:clone()
+  shown.classes = shown.classes:filter(function(class) return class ~= "pyodide-try" end)
+  shown.attributes["label"] = nil
+  shown.attributes["show-code"] = nil
+
+  return { shown, button }
+end
+
+return {
+  { Meta = setup },
+  { CodeBlock = try_it }
+}

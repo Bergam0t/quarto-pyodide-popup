@@ -1,0 +1,1009 @@
+// pyodide-popup: a Python window over a revealjs presentation.
+//
+// Python (Pyodide) runs in a Web Worker so that a long or stuck run never
+// freezes the slides. Nothing is downloaded until the window is first opened
+// (or, with `preload: idle`, until the deck is ready and the browser is idle).
+
+(function () {
+  "use strict";
+
+  const defaults = {
+    key: "y",
+    menu: true,
+    button: true,
+    preload: false,
+    packages: [],
+    fontSize: 20,
+    pyodideVersion: "314.0.8"
+  };
+  const config = Object.assign({}, defaults, window.PyodidePopupConfig || {});
+
+  if (!/^[a-z0-9]$/i.test(config.key)) {
+    console.warn("pyodide-popup: key must be a letter or digit, using 'y'");
+    config.key = "y";
+  }
+
+  const KEY_LABEL = config.key.toUpperCase();
+  const STORAGE_KEY = "pyodide-popup:" + window.location.pathname;
+  const FONT_KEY = "pyodide-popup:font-size";
+  const MAX_SAVED_RUNS = 50;
+
+  // Editor modules. Asked for by major version only, so that esm.sh resolves
+  // each to the same copy its own modules import (CodeMirror breaks with two)
+  const CM_MODULES = [
+    "codemirror@6",
+    "@codemirror/state@6",
+    "@codemirror/view@6",
+    "@codemirror/language@6",
+    "@codemirror/commands@6",
+    "@codemirror/lang-python@6",
+    "@codemirror/theme-one-dark@6"
+  ].map((name) => "https://esm.sh/" + name);
+
+  // ---- The worker ---------------------------------------------------------
+
+  // Python side of the worker. Runs in its own globals, apart from the user's
+  const PYTHON_HELPERS = `
+import base64, builtins, io, json, linecache, os, sys, traceback, warnings
+from pyodide.code import eval_code_async
+
+os.environ["MPLBACKEND"] = "Agg"
+warnings.filterwarnings("ignore", message=".*non-interactive.*")
+
+_namespaces = {}
+_figures = []
+_count = 0
+
+def _no_input(*args, **kwargs):
+    raise RuntimeError("input() isn't available here: assign the value to a variable instead")
+
+builtins.input = _no_input
+
+# So that each printed line shows as it happens, not when the run ends
+for _stream in (sys.stdout, sys.stderr):
+    _stream.reconfigure(line_buffering=True)
+
+def _capture_figures(*args, **kwargs):
+    plt = sys.modules.get("matplotlib.pyplot")
+    if plt is None:
+        return
+    for number in plt.get_fignums():
+        buffer = io.BytesIO()
+        plt.figure(number).savefig(buffer, format="png", bbox_inches="tight", dpi=130)
+        _figures.append("data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode())
+    plt.close("all")
+
+def prepare_plots():
+    import matplotlib.pyplot as plt
+    plt.show = _capture_figures
+
+def reset(name):
+    _namespaces.pop(name, None)
+
+def _format_error(error):
+    tb = error.__traceback__
+    while tb is not None and not tb.tb_frame.f_code.co_filename.startswith("<run "):
+        tb = tb.tb_next
+    if tb is None:
+        return "".join(traceback.format_exception_only(type(error), error))
+    report = traceback.TracebackException(type(error), error, tb)
+    # Leave out this helper's own frames, such as the stand-in for input()
+    report.stack = traceback.StackSummary.from_list([f for f in report.stack if f.filename != "<exec>"])
+    return "".join(report.format())
+
+async def run(code, name):
+    global _count
+    _count += 1
+    filename = f"<run {_count}>"
+    # Lets tracebacks show the offending line
+    linecache.cache[filename] = (len(code), None, code.splitlines(True), filename)
+    namespace = _namespaces.setdefault(name, {"__name__": "__main__"})
+    out = {"kind": None, "value": None, "error": None, "figures": []}
+    _figures.clear()
+    try:
+        value = await eval_code_async(
+            code, globals=namespace, filename=filename, return_mode="last_expr"
+        )
+        if value is not None:
+            namespace["_"] = value
+            rich = None
+            if not isinstance(value, type):
+                method = getattr(value, "_repr_html_", None)
+                if callable(method):
+                    rich = method()
+            if rich:
+                out["kind"], out["value"] = "html", rich
+            else:
+                text = repr(value)
+                if len(text) > 100000:
+                    text = text[:100000] + " ... (truncated)"
+                out["kind"], out["value"] = "result", text
+    except BaseException as error:
+        out["error"] = _format_error(error)
+    try:
+        _capture_figures()
+    except Exception as error:
+        out["error"] = (out["error"] or "") + _format_error(error)
+    out["figures"] = list(_figures)
+    for stream in (sys.stdout, sys.stderr):
+        stream.flush()
+    return json.dumps(out)
+`;
+
+  // Stringified into the worker's URL, so it must not refer to anything outside itself
+  function workerMain() {
+    let pyodide = null;
+    let helpers = null;
+    let plotsReady = false;
+    let runId = null;
+
+    const LIMIT = 200000;
+    let sent = 0;
+    let pending = [];
+    let windowStart = 0;
+    let windowCount = 0;
+
+    function flush() {
+      for (const item of pending) {
+        self.postMessage({ type: "output", id: runId, stream: item.stream, text: item.text });
+      }
+      pending = [];
+    }
+
+    // Send output as it arrives, but group it when it comes very fast
+    function emit(stream, text) {
+      if (sent > LIMIT) return;
+      sent += text.length;
+      if (sent > LIMIT) text += "\n... output truncated\n";
+
+      const last = pending[pending.length - 1];
+      if (last && last.stream === stream) last.text += text;
+      else pending.push({ stream, text });
+
+      const now = performance.now();
+      if (now - windowStart > 100) {
+        windowStart = now;
+        windowCount = 0;
+      }
+      windowCount += 1;
+      if (windowCount < 50) flush();
+    }
+
+    function writer(stream) {
+      const decoder = new TextDecoder();
+      return {
+        isatty: true,
+        write: (buffer) => {
+          emit(stream, decoder.decode(buffer, { stream: true }));
+          return buffer.length;
+        }
+      };
+    }
+
+    const status = (text) => self.postMessage({ type: "status", text });
+
+    async function init({ indexURL, packages, helperCode }) {
+      status("Loading Python…");
+      const { loadPyodide } = await import(indexURL + "pyodide.mjs");
+      pyodide = await loadPyodide({ indexURL });
+      pyodide.setStdout(writer("stdout"));
+      pyodide.setStderr(writer("stderr"));
+
+      helpers = pyodide.toPy({});
+      await pyodide.runPythonAsync(helperCode, { globals: helpers });
+
+      let warning = null;
+      if (packages.length) {
+        status("Installing " + packages.join(", ") + "…");
+        try {
+          await pyodide.loadPackage("micropip");
+          const micropip = pyodide.pyimport("micropip");
+          await micropip.install(packages);
+        } catch (err) {
+          // Only the last line of micropip's traceback says anything useful here
+          const lines = String((err && err.message) || err).trim().split("\n");
+          warning = "Could not install packages: " + lines[lines.length - 1];
+        }
+      }
+      self.postMessage({ type: "ready", warning });
+    }
+
+    async function run({ id, code, ns }) {
+      runId = id;
+      sent = 0;
+      let result;
+      try {
+        await pyodide.loadPackagesFromImports(code, {
+          messageCallback: () => {},
+          errorCallback: (text) => emit("stderr", text + "\n")
+        });
+        if (!plotsReady && pyodide.loadedPackages.matplotlib) {
+          helpers.get("prepare_plots")();
+          plotsReady = true;
+        }
+        result = JSON.parse(await helpers.get("run")(code, ns));
+      } catch (err) {
+        result = { error: String((err && err.message) || err), figures: [] };
+      }
+      flush();
+      self.postMessage({ type: "done", id, result });
+    }
+
+    self.onmessage = async (event) => {
+      const message = event.data;
+      try {
+        if (message.type === "init") await init(message);
+        else if (message.type === "run") await run(message);
+        else if (message.type === "reset" && helpers) helpers.get("reset")(message.ns);
+      } catch (err) {
+        self.postMessage({ type: "fatal", text: String((err && err.message) || err) });
+      }
+    };
+  }
+
+  // ---- State --------------------------------------------------------------
+
+  // A "pad" is what the window shows: the scratchpad, or one slide's snippet.
+  // Each has its own code, transcript and Python namespace
+  const pads = new Map();
+  let activePad = null;
+
+  let worker = null;
+  let workerReady = false;
+  let restarted = false;
+  let startupWarning = null;
+  let current = null; // the run in progress
+  let queue = [];
+  let nextRunId = 1;
+
+  let deck = null;
+  let ui = null;
+  let editor = null;
+  let isOpen = false;
+  let previousKeyboard = true;
+  let previousFocus = null;
+
+  function makePad(id, original) {
+    const log = el("div", "pp-log");
+    return { id, original, code: original, runs: [], stale: false, log };
+  }
+
+  function scratchPad() {
+    let pad = pads.get("scratch");
+    if (!pad) {
+      pad = makePad("scratch", "");
+      pads.set("scratch", pad);
+      restore(pad);
+    }
+    return pad;
+  }
+
+  function snippetPad(number) {
+    const id = "snippet-" + number;
+    let pad = pads.get(id);
+    if (!pad) {
+      const source = document.getElementById("pyodide-popup-snippet-" + number);
+      if (!source) return null;
+      pad = makePad(id, JSON.parse(source.textContent).code);
+      pads.set(id, pad);
+    }
+    return pad;
+  }
+
+  // ---- Remembering the scratchpad -----------------------------------------
+
+  let saveTimer = null;
+
+  function saveSoon() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 400);
+  }
+
+  function save() {
+    clearTimeout(saveTimer);
+    const pad = pads.get("scratch");
+    if (!pad) return;
+
+    const runs = pad.runs.slice(-MAX_SAVED_RUNS).map((run) => ({
+      code: run.code,
+      stopped: run.stopped || !run.finished,
+      // Images are too big for localStorage
+      parts: run.parts.map((part) =>
+        part.type === "figure" ? { type: "note", text: "(figure: re-run to show it)" } : part
+      )
+    }));
+
+    // Drop the oldest runs until it fits
+    for (;;) {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ code: pad.code, runs }));
+        return;
+      } catch (err) {
+        if (!runs.length) return;
+        runs.shift();
+      }
+    }
+  }
+
+  function restore(pad) {
+    let stored = null;
+    try {
+      stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY));
+    } catch (err) {
+      /* storage unavailable or unreadable: start blank */
+    }
+    if (!stored) return;
+
+    pad.code = stored.code || "";
+    for (const saved of stored.runs || []) {
+      const run = addRun(pad, saved.code);
+      run.finished = true;
+      run.stopped = !!saved.stopped;
+      saved.parts.forEach((part) => addPart(run, part.type, part.text));
+    }
+    pad.stale = pad.runs.length > 0;
+  }
+
+  // ---- Transcript ---------------------------------------------------------
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function button(label, title, onClick, className) {
+    const node = el("button", className || "pp-button", label);
+    node.type = "button";
+    node.title = title;
+    node.addEventListener("click", onClick);
+    return node;
+  }
+
+  function addRun(pad, code) {
+    const run = { pad, code, parts: [], nodes: [], finished: false, stopped: false };
+    run.el = el("div", "pp-run");
+    run.el.appendChild(el("pre", "pp-code", code));
+    pad.log.appendChild(run.el);
+    pad.runs.push(run);
+    return run;
+  }
+
+  // Rich output comes from the user's own Python objects, but strip anything
+  // that would run script all the same
+  function safeHtml(html) {
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    parsed.querySelectorAll("script, iframe, object, embed, link, meta, base, form").forEach((node) => node.remove());
+    parsed.querySelectorAll("*").forEach((node) => {
+      for (const attribute of Array.from(node.attributes)) {
+        const name = attribute.name.toLowerCase();
+        if (name.startsWith("on") || /^\s*javascript:/i.test(attribute.value)) {
+          node.removeAttribute(attribute.name);
+        }
+      }
+    });
+    const holder = el("div", "pp-html");
+    parsed.querySelectorAll("style").forEach((style) => holder.appendChild(style));
+    holder.append(...parsed.body.childNodes);
+    return holder;
+  }
+
+  function addPart(run, type, text) {
+    const last = run.parts[run.parts.length - 1];
+
+    // Consecutive chunks of the same stream share one block
+    if (last && last.type === type && (type === "stdout" || type === "stderr")) {
+      last.text += text;
+      run.nodes[run.nodes.length - 1].appendChild(document.createTextNode(text));
+    } else {
+      let node;
+      if (type === "html") {
+        node = safeHtml(text);
+      } else if (type === "figure") {
+        node = el("img", "pp-figure");
+        node.alt = "Plot";
+        node.addEventListener("load", scrollToEnd);
+        node.src = text;
+      } else {
+        node = el("pre", "pp-" + type, text);
+      }
+      run.parts.push({ type, text });
+      run.nodes.push(node);
+      run.el.appendChild(node);
+    }
+    scrollToEnd();
+  }
+
+  let scrollQueued = false;
+
+  function scrollToEnd() {
+    if (!ui || scrollQueued) return;
+    scrollQueued = true;
+    requestAnimationFrame(() => {
+      scrollQueued = false;
+      ui.transcript.scrollTop = ui.transcript.scrollHeight;
+    });
+  }
+
+  function clearLog(pad) {
+    queue = queue.filter((run) => run.pad !== pad);
+    pad.runs = [];
+    pad.log.textContent = "";
+    pad.stale = false;
+  }
+
+  // ---- Running ------------------------------------------------------------
+
+  function startWorker() {
+    if (worker) return;
+    workerReady = false;
+
+    // A module worker, as Pyodide needs, from a data: URL: browsers refuse the
+    // blob: kind to a page opened from a file
+    const source = "(" + workerMain.toString() + ")();";
+    try {
+      worker = new Worker("data:text/javascript;charset=utf-8," + encodeURIComponent(source), { type: "module" });
+    } catch (err) {
+      fail(String((err && err.message) || err));
+      return;
+    }
+    worker.onmessage = (event) => onMessage(event.data);
+    worker.onerror = (event) => fail(event.message || "The Python worker stopped unexpectedly");
+    worker.postMessage({
+      type: "init",
+      indexURL: "https://cdn.jsdelivr.net/pyodide/v" + config.pyodideVersion + "/full/",
+      packages: config.packages || [],
+      helperCode: PYTHON_HELPERS
+    });
+    setStatus("loading", "Loading Python…");
+  }
+
+  function stopWorker() {
+    if (worker) worker.terminate();
+    worker = null;
+    workerReady = false;
+    // Every namespace went with the worker
+    pads.forEach((pad) => {
+      pad.stale = pad.runs.length > 0;
+    });
+  }
+
+  // Python could not start or has died: report it, and try afresh next time
+  function fail(text) {
+    const waiting = current ? [current, ...queue] : queue;
+    waiting.forEach((run) => {
+      run.finished = true;
+      run.stopped = true;
+      addPart(run, "error", "Python failed: " + text);
+    });
+    current = null;
+    queue = [];
+    stopWorker();
+    setStatus("failed", "Python failed to load");
+    console.warn("pyodide-popup: " + text);
+    refresh();
+    saveSoon();
+  }
+
+  // With `preload`, Python may start before there is a window to report in
+  function showWarning() {
+    if (!startupWarning || !activePad) return;
+    activePad.log.prepend(el("pre", "pp-error", startupWarning));
+    startupWarning = null;
+  }
+
+  function onMessage(message) {
+    if (message.type === "status") {
+      setStatus("loading", message.text);
+    } else if (message.type === "ready") {
+      workerReady = true;
+      setStatus("ready", restarted ? "Restarted · ready" : "Ready");
+      restarted = false;
+      startupWarning = message.warning;
+      showWarning();
+      pump();
+    } else if (message.type === "output") {
+      if (current && message.id === current.id) addPart(current, message.stream, message.text);
+    } else if (message.type === "done") {
+      if (!current || message.id !== current.id) return;
+      const run = current;
+      const result = message.result;
+      (result.figures || []).forEach((url) => addPart(run, "figure", url));
+      if (result.kind) addPart(run, result.kind, result.value);
+      if (result.error) addPart(run, "error", result.error);
+      run.finished = true;
+      run.el.classList.remove("is-pending");
+      current = null;
+      setStatus("ready", "Ready");
+      saveSoon();
+      pump();
+    } else if (message.type === "fatal") {
+      fail(message.text);
+    }
+  }
+
+  function pump() {
+    if (!current && workerReady && queue.length) {
+      current = queue.shift();
+      worker.postMessage({ type: "run", id: current.id, code: current.code, ns: current.pad.id });
+      setStatus("running", "Running…");
+    }
+    refresh();
+  }
+
+  function runCode(pad, code) {
+    if (!code.trim()) return;
+    const run = addRun(pad, code);
+    run.id = nextRunId++;
+    run.el.classList.add("is-pending");
+    queue.push(run);
+    startWorker();
+    saveSoon();
+    scrollToEnd();
+    pump();
+  }
+
+  // Terminating the worker is the only way to interrupt a stuck run without
+  // special server headers, so Python starts again afterwards
+  function stop() {
+    const dropped = queue;
+    queue = [];
+    dropped.forEach((run) => {
+      run.finished = true;
+      run.stopped = true;
+      run.el.classList.remove("is-pending");
+      addPart(run, "note", "(not run)");
+    });
+
+    if (current) {
+      const run = current;
+      current = null;
+      run.finished = true;
+      run.stopped = true;
+      run.el.classList.remove("is-pending");
+      addPart(run, "note", "Stopped. Python was restarted, so variables are gone.");
+      restarted = true;
+      stopWorker();
+      startWorker();
+    }
+    saveSoon();
+    refresh();
+  }
+
+  function rerunAll(pad) {
+    // Skip the runs that were stopped: one of them is probably why
+    const codes = pad.runs.filter((run) => !run.stopped).map((run) => run.code);
+    clearLog(pad);
+    if (worker) worker.postMessage({ type: "reset", ns: pad.id });
+    codes.forEach((code) => runCode(pad, code));
+    refresh();
+  }
+
+  // Start this pad again from nothing: code, output and variables
+  function resetPad(pad) {
+    if (current && current.pad === pad) stop();
+    clearLog(pad);
+    pad.code = pad.original;
+    if (worker) worker.postMessage({ type: "reset", ns: pad.id });
+    if (editor) editor.setValue(pad.code);
+    if (pad.id === "scratch") save();
+    refresh();
+    focusEditor();
+  }
+
+  // ---- Editor -------------------------------------------------------------
+
+  // A plain textarea first, so there is something to type into at once; it is
+  // swapped for CodeMirror when that arrives (and stays if it can't)
+  function textareaEditor(parent) {
+    const area = el("textarea", "pp-textarea");
+    area.spellcheck = false;
+    area.setAttribute("aria-label", "Python code");
+    parent.appendChild(area);
+
+    area.addEventListener("input", () => onEdit(area.value));
+    area.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+        event.preventDefault();
+        runFromEditor();
+      } else if (event.key === "Tab" && !event.shiftKey) {
+        event.preventDefault();
+        area.setRangeText("    ", area.selectionStart, area.selectionEnd, "end");
+        onEdit(area.value);
+      }
+    });
+
+    return {
+      getValue: () => area.value,
+      getSelection: () => area.value.slice(area.selectionStart, area.selectionEnd),
+      setValue: (text) => {
+        area.value = text;
+      },
+      focus: () => area.focus(),
+      hasFocus: () => document.activeElement === area,
+      destroy: () => area.remove()
+    };
+  }
+
+  function codeMirrorEditor(parent, modules) {
+    const [cm, state, view, language, commands, python, theme] = modules;
+
+    const extensions = [
+      state.Prec.highest(
+        view.keymap.of([
+          { key: "Mod-Enter", run: () => (runFromEditor(), true) },
+          { key: "Shift-Enter", run: () => (runFromEditor(), true) }
+        ])
+      ),
+      cm.basicSetup,
+      view.keymap.of([commands.indentWithTab]),
+      language.indentUnit.of("    "),
+      python.python(),
+      theme.oneDark,
+      view.EditorView.contentAttributes.of({ "aria-label": "Python code" }),
+      view.EditorView.updateListener.of((update) => {
+        if (update.docChanged) onEdit(update.state.doc.toString());
+      })
+    ];
+
+    const newState = (doc) => state.EditorState.create({ doc, extensions, selection: { anchor: doc.length } });
+    const instance = new view.EditorView({ state: newState(""), parent });
+
+    return {
+      getValue: () => instance.state.doc.toString(),
+      getSelection: () => {
+        const range = instance.state.selection.main;
+        return instance.state.sliceDoc(range.from, range.to);
+      },
+      // A new state, so that undo can't bring back another pad's code
+      setValue: (text) => instance.setState(newState(text)),
+      focus: () => instance.focus(),
+      hasFocus: () => instance.hasFocus,
+      destroy: () => instance.destroy()
+    };
+  }
+
+  function upgradeEditor() {
+    Promise.all(CM_MODULES.map((url) => import(url)))
+      .then((modules) => {
+        const plain = editor;
+        const hadFocus = plain.hasFocus();
+        const value = plain.getValue();
+        const better = codeMirrorEditor(ui.editorHost, modules);
+        plain.destroy();
+        editor = better;
+        editor.setValue(value);
+        if (hadFocus) editor.focus();
+      })
+      .catch((err) => {
+        console.warn("pyodide-popup: using a plain editor, CodeMirror did not load", err);
+      });
+  }
+
+  function onEdit(value) {
+    if (!activePad) return;
+    activePad.code = value;
+    if (activePad.id === "scratch") saveSoon();
+  }
+
+  function runFromEditor() {
+    if (!activePad || !editor) return;
+    const selection = editor.getSelection();
+    runCode(activePad, selection.trim() ? selection : editor.getValue());
+  }
+
+  function focusEditor() {
+    if (editor && isOpen) editor.focus();
+  }
+
+  // ---- The window ---------------------------------------------------------
+
+  let statusState = "idle";
+  let statusText = "Not started";
+
+  function setStatus(state, text) {
+    statusState = state;
+    statusText = text;
+    if (!ui) return;
+    ui.status.className = "pp-status is-" + state;
+    ui.status.textContent = text;
+  }
+
+  function setFontSize(size) {
+    config.fontSize = Math.min(48, Math.max(10, size));
+    ui.root.style.setProperty("--pp-font-size", config.fontSize + "px");
+    try {
+      window.localStorage.setItem(FONT_KEY, String(config.fontSize));
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  function build() {
+    if (ui) return;
+
+    const root = el("div", "pyodide-popup");
+    root.hidden = true;
+    const panel = el("div", "pp-panel");
+    panel.tabIndex = -1;
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-modal", "true");
+    panel.setAttribute("aria-label", "Python");
+
+    const header = el("div", "pp-header");
+    const title = el("span", "pp-title");
+    const status = el("span", "pp-status");
+    status.setAttribute("role", "status");
+    const clear = button("Clear", "Wipe the code, output and variables", () => resetPad(activePad), "pp-button pp-clear");
+    const reset = button("Reset to original", "Restore this slide's code, and wipe its output and variables", () => resetPad(activePad));
+    header.append(
+      title,
+      status,
+      el("span", "pp-spacer"),
+      button("A−", "Smaller text", () => setFontSize(config.fontSize - 2)),
+      button("A+", "Larger text", () => setFontSize(config.fontSize + 2)),
+      clear,
+      reset,
+      button("✕", "Close (Esc)", close, "pp-button pp-close")
+    );
+
+    const transcript = el("div", "pp-transcript");
+    const banner = el("div", "pp-banner");
+    banner.append(
+      el("span", null, "Python has restarted: variables from earlier runs are gone."),
+      button("Re-run all", "Run the earlier code again, in order", () => {
+        rerunAll(activePad);
+        focusEditor();
+      })
+    );
+
+    const toolbar = el("div", "pp-toolbar");
+    const run = button("▶ Run", "Run (Ctrl+Enter or Shift+Enter)", () => {
+      runFromEditor();
+      focusEditor();
+    }, "pp-button pp-run-button");
+    const stopButton = button("■ Stop", "Stop the code and restart Python", () => {
+      stop();
+      focusEditor();
+    }, "pp-button pp-stop");
+    toolbar.append(run, stopButton, el("span", "pp-hint", "Ctrl+Enter runs all, or just the selected code"));
+
+    const editorHost = el("div", "pp-editor");
+
+    panel.append(header, banner, transcript, toolbar, editorHost);
+    root.appendChild(panel);
+    document.body.appendChild(root);
+
+    ui = { root, panel, title, status, clear, reset, transcript, banner, stop: stopButton, editorHost };
+
+    // CodeMirror can keep hold of Esc when nothing is showing (a completion
+    // still being worked out), so only leave it the key if there is something
+    // on screen for it to dismiss
+    root.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape" || root.querySelector(".cm-tooltip-autocomplete, .cm-search")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      },
+      true
+    );
+
+    // Keys, wheel and swipes inside the window must not reach the deck
+    root.addEventListener("keydown", (event) => {
+      event.stopPropagation();
+      handleCloseKeys(event);
+    });
+    for (const type of ["keyup", "keypress", "wheel", "touchstart", "touchmove", "touchend", "pointerdown", "pointerup"]) {
+      root.addEventListener(type, (event) => event.stopPropagation(), { passive: true });
+    }
+    // Click on the dimmed area closes
+    root.addEventListener("click", (event) => {
+      if (event.target === root) close();
+    });
+
+    let size = config.fontSize;
+    try {
+      size = parseInt(window.localStorage.getItem(FONT_KEY), 10) || size;
+    } catch (err) {
+      /* ignore */
+    }
+    setFontSize(size);
+    setStatus(statusState, statusText);
+
+    editor = textareaEditor(editorHost);
+    upgradeEditor();
+  }
+
+  function refresh() {
+    if (!ui || !activePad) return;
+    ui.banner.hidden = !(activePad.stale && activePad.runs.length) || !!current;
+    ui.stop.disabled = !current && !queue.length;
+  }
+
+  function handleCloseKeys(event) {
+    if (event.key === "Escape" && !event.defaultPrevented) {
+      event.preventDefault();
+      close();
+      return;
+    }
+    const typing = event.target.closest && event.target.closest("textarea, input, [contenteditable='true']");
+    if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === config.key.toLowerCase()) {
+      event.preventDefault();
+      close();
+    }
+  }
+
+  // Keys pressed while focus has strayed outside the window
+  function strayKeys(event) {
+    if (ui.root.contains(event.target)) return;
+    event.stopImmediatePropagation();
+    handleCloseKeys(event);
+  }
+
+  function open(pad, title) {
+    build();
+    activePad = pad;
+
+    ui.title.textContent = title;
+    ui.clear.hidden = pad.id !== "scratch";
+    ui.reset.hidden = pad.id === "scratch";
+    ui.transcript.replaceChildren(pad.log);
+    showWarning();
+    editor.setValue(pad.code);
+
+    if (!isOpen) {
+      isOpen = true;
+      previousFocus = document.activeElement;
+      previousKeyboard = deck.getConfig().keyboard;
+      deck.configure({ keyboard: false });
+      window.addEventListener("keydown", strayKeys, true);
+      ui.root.hidden = false;
+    }
+
+    startWorker();
+    refresh();
+    scrollToEnd();
+    // After the opening keypress or click has finished
+    setTimeout(focusEditor, 0);
+  }
+
+  function close() {
+    if (!isOpen) return;
+    isOpen = false;
+    ui.root.hidden = true;
+    window.removeEventListener("keydown", strayKeys, true);
+    deck.configure({ keyboard: previousKeyboard });
+    if (document.activeElement && ui.root.contains(document.activeElement)) document.activeElement.blur();
+    if (previousFocus && previousFocus !== document.body && previousFocus.isConnected) {
+      // Not back onto a button: Space would press it instead of advancing
+      if (previousFocus.tagName !== "BUTTON") previousFocus.focus();
+      else previousFocus.blur();
+    }
+    if (pads.has("scratch")) save();
+  }
+
+  function openScratchpad() {
+    open(scratchPad(), "Python scratchpad");
+  }
+
+  function openSnippet(trigger) {
+    const pad = snippetPad(trigger.getAttribute("data-snippet"));
+    if (!pad) return;
+    const slide = trigger.closest("section");
+    const heading = slide && slide.querySelector("h1, h2, h3");
+    const name = heading ? heading.textContent.trim() : "";
+    trigger.blur();
+    open(pad, name ? "Try it: " + name : "Try it");
+  }
+
+  // ---- Ways in ------------------------------------------------------------
+
+  // Quarto builds the Tools panel from its menu config: a list of
+  // `li.slide-tool-item[data-item]`, each holding an <a> with a click handler
+  function addMenuItem(toolsList) {
+    const items = Array.from(toolsList.querySelectorAll("li[data-item]"));
+    const next =
+      items.reduce((max, li) => Math.max(max, parseInt(li.getAttribute("data-item"), 10) || 0), -1) + 1;
+
+    const li = el("li", "slide-tool-item pyodide-popup-item");
+    li.setAttribute("data-item", String(next));
+
+    const link = el("a");
+    link.href = "#";
+    link.append(el("kbd", null, config.key), " Python scratchpad");
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      const menu = deck.getPlugin && deck.getPlugin("menu");
+      if (menu && typeof menu.closeMenu === "function") menu.closeMenu();
+      // After the menu has restored the keyboard setting
+      setTimeout(openScratchpad, 0);
+    });
+
+    li.appendChild(link);
+    toolsList.appendChild(li);
+  }
+
+  function findToolsList() {
+    const tool = document.querySelector(".slide-menu .slide-tool-item");
+    return tool ? tool.closest("ul") : null;
+  }
+
+  // The menu plugin may build its panels after Reveal is ready
+  function whenMenuReady() {
+    const list = findToolsList();
+    if (list) {
+      addMenuItem(list);
+      return;
+    }
+
+    const observer = new MutationObserver(() => {
+      const found = findToolsList();
+      if (found) {
+        observer.disconnect();
+        clearTimeout(giveUp);
+        addMenuItem(found);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    const giveUp = setTimeout(() => observer.disconnect(), 10000);
+  }
+
+  function addCornerButton() {
+    const corner = button("Py", "Python scratchpad (" + KEY_LABEL + ")", () => {
+      corner.blur();
+      openScratchpad();
+    }, "pyodide-popup-corner");
+    document.body.appendChild(corner);
+  }
+
+  // ---- Wiring into Reveal -------------------------------------------------
+
+  function init() {
+    const search = window.location.search;
+
+    const printing =
+      (typeof deck.isPrintView === "function" && deck.isPrintView()) ||
+      /print-pdf|view=print/i.test(search);
+    // The speaker view's slide previews load the deck with `?receiver`
+    if (printing || /receiver/i.test(search)) return;
+
+    document.addEventListener("click", (event) => {
+      const trigger = event.target.closest && event.target.closest(".pyodide-popup-try");
+      if (trigger) openSnippet(trigger);
+    });
+
+    deck.addKeyBinding(
+      { keyCode: KEY_LABEL.charCodeAt(0), key: KEY_LABEL, description: "Python scratchpad" },
+      openScratchpad
+    );
+
+    if (config.menu) whenMenuReady();
+    if (config.button) addCornerButton();
+
+    window.addEventListener("pagehide", () => {
+      if (pads.has("scratch")) save();
+    });
+
+    if (config.preload) {
+      const warm = () => startWorker();
+      if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout: 3000 });
+      else setTimeout(warm, 1000);
+    }
+  }
+
+  function start() {
+    deck = window.Reveal;
+    if (!deck) return;
+    if (deck.isReady && deck.isReady()) init();
+    else deck.on("ready", init);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start);
+  } else {
+    start();
+  }
+})();

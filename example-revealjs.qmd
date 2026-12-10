@@ -1,0 +1,74 @@
+---
+title: "pyodide-popup test deck"
+format:
+  revealjs:
+    chalkboard: true
+filters:
+  - pyodide-popup
+pyodide-popup:
+  packages: [numpy, pandas, matplotlib]
+---
+
+## The scratchpad
+
+Press **Y**, use the **Py** button in the bottom corner, or pick it from the menu.
+
+## A print loop
+
+```{.python .pyodide-try}
+for i in range(5):
+    print(f"patient {i} arrived")
+```
+
+## A DataFrame, with the code shown
+
+```{.python .pyodide-try show-code="true" label="Run this"}
+import pandas as pd
+
+df = pd.DataFrame({"nurse": ["A", "B"], "patients": [4, 7]})
+df
+```
+
+## A plot
+
+```{.python .pyodide-try}
+import matplotlib.pyplot as plt
+import numpy as np
+
+x = np.linspace(0, 10, 200)
+plt.plot(x, np.sin(x))
+plt.title("A sine wave")
+plt.show()
+```
+
+## An error
+
+```{.python .pyodide-try}
+def mean(values):
+    return sum(values) / len(values)
+
+mean([])
+```
+
+## A stuck loop
+
+Run it, then press **Stop**.
+
+```{.python .pyodide-try}
+print("starting")
+while True:
+    pass
+```
+
+## An ordinary code block
+
+```{.python}
+print("this one has no button")
+```
+
+## Awkward characters
+
+```{.python .pyodide-try show-code="true"}
+html = "<!-- <script></script> -->"
+print(html, "& 'quotes'", "\\n")
+```
