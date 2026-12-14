@@ -82,6 +82,8 @@ be pure Python or built for Pyodide.
 
 ## Test deck
 
+[Try it in your browser](https://sammirosser.com/quarto-pyodide-popup/), or preview it locally:
+
 `quarto preview example-revealjs.qmd`
 
 ## Acknowledgements
