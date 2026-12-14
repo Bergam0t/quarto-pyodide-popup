@@ -228,7 +228,7 @@ local function setup(meta)
 
   quarto.doc.add_html_dependency({
     name = "pyodide-popup",
-    version = "0.1.0",
+    version = "0.2.0",
     scripts = {
       { path = "codemirror.js", afterBody = true },
       { path = "pyodide-popup.js", afterBody = true }
