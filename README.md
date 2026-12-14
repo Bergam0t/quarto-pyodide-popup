@@ -6,7 +6,14 @@ browser with [Pyodide](https://pyodide.org), so there is no server to set up.
 
 ## Install
 
-Copy `_extensions/pyodide-popup` into your project's `_extensions` folder, then:
+In your project's folder:
+
+```bash
+quarto add Bergam0t/quarto-pyodide-popup
+```
+
+Or copy `_extensions/pyodide-popup` into your project's `_extensions` folder. Then
+add the filter to your deck:
 
 ```yaml
 filters:
@@ -49,7 +56,61 @@ the window with that code ready to run. Each button has its own variables, and
 Showing the code is optional. Leave out `show-code="true"` and the slide has only
 the button.
 
+Add `autorun="true"` to run the code as soon as the window is first opened, so
+that one click shows the result.
+
 In any format other than revealjs the block stays an ordinary Python code block.
+
+### Building on earlier slides
+
+A setup block isn't shown on the slides. It runs first, before a button's first
+run, so that the imports and data don't have to be repeated:
+
+````markdown
+```{.python .pyodide-setup}
+import pandas as pd
+```
+````
+
+Buttons with the same `group` share their variables, so that one slide can carry
+on where another left off:
+
+````markdown
+```{.python .pyodide-try group="queue" show-code="true"}
+queue = ["Ali", "Bea"]
+```
+
+```{.python .pyodide-try group="queue" show-code="true"}
+queue.append("Cat")
+queue
+```
+````
+
+- A setup block with no `group` applies to every button. With a `group`, it
+  applies only to the buttons in that group.
+- Variables come from code that has been run: on the slides above, run the first
+  button before the second.
+- Each button still has its own code and output. **Reset to original** wipes the
+  variables of the whole group, and **Re-run all** replays the group's runs in the
+  order you made them.
+- The scratchpad gets no setup code and shares with no button.
+
+### Data files and your own modules
+
+List files under `files`, relative to the deck:
+
+```yaml
+pyodide-popup:
+  files: [data/waits.csv, helpers.py]
+```
+
+Python then finds them at the same relative paths, so
+`pd.read_csv("data/waits.csv")` and `import helpers` work as they do on your
+computer.
+
+The files are written into the deck's HTML when it renders: render again after
+changing one, don't list anything private, and keep them small (there is a
+warning above 5 MB).
 
 ### Customising the button
 
@@ -131,9 +192,14 @@ Set these on a code block, for example
 
 | Add to the code block | Default | What it does |
 |---|---|---|
-| `.pyodide-try` | | adds the button (needed for the two below) |
+| `.pyodide-try` | | adds the button (needed for those below) |
 | `show-code="true"` | `"false"` | shows the code on the slide, above the button |
 | `label="Run this"` | `"Try it"` | changes the button's text |
+| `autorun="true"` | `"false"` | runs the code when the window is first opened |
+| `group="name"` | | shares variables with the other buttons of that name |
+
+A block with `.pyodide-setup` (and optionally `group="name"`) holds setup code
+instead of making a button.
 
 ### Deck options
 
@@ -152,21 +218,24 @@ pyodide-popup:
 | `button` | `true` | shows the **Py** button in the bottom-left corner |
 | `preload` | `false` | `idle` starts Python in the background once the deck is ready |
 | `packages` | `[]` | extra packages to install when Python starts |
-| `font-size` | `20` | text size in the window, in pixels |
+| `files` | `[]` | data files and modules for the Python code to use |
+| `font-size` | `20` | text size in the window, in pixels, until you press A− or A+ |
 | `pyodide-version` | `"314.0.8"` | version of Pyodide to load |
 
 ### Packages
 
 Imports of packages that ship with Pyodide (numpy, pandas, matplotlib and so on)
-are loaded automatically. List anything else from PyPI under `packages`; it must
-be pure Python or built for Pyodide.
+are loaded automatically, including those imported by your setup code and `.py`
+files. List anything else from PyPI under `packages`; it must be pure Python or
+built for Pyodide.
 
 ## Good to know
 
-- Nothing is downloaded until the window is first opened, unless `preload: idle`.
-  The first start takes a while, so open it once before you present, or preload.
-- It needs an internet connection: Pyodide, the editor and plotly.js come from
-  CDNs. If the editor can't be loaded, a plain text box is used instead.
+- Python isn't downloaded until the window is first opened, unless
+  `preload: idle`. The first start takes a while, so open it once before you
+  present, or preload.
+- It needs an internet connection: Pyodide and plotly.js come from CDNs. The
+  editor comes with the extension.
 - `input()` isn't available.
 
 ## Test deck
@@ -174,6 +243,26 @@ be pure Python or built for Pyodide.
 [Try it in your browser](https://sammirosser.com/quarto-pyodide-popup/), or preview it locally:
 
 `quarto preview example-revealjs.qmd`
+
+## Developing
+
+The tests render small decks and drive them in a browser. They need Quarto and an
+internet connection:
+
+```bash
+pip install -r tests/requirements.txt
+playwright install chromium
+pytest tests
+```
+
+The editor, `codemirror.js`, is built from exact versions in `tools/`. Node is
+needed only to change them:
+
+```bash
+cd tools
+npm ci
+npm run build
+```
 
 ## Acknowledgements
 
@@ -184,8 +273,9 @@ be pure Python or built for Pyodide.
 - [plotly.js](https://github.com/plotly/plotly.js) (MIT), which draws Plotly
   figures.
 
-Pyodide, CodeMirror and plotly.js are loaded from CDNs when the deck runs; none
-is bundled with this extension.
+CodeMirror is bundled with this extension, and the licences of its packages are
+in `codemirror.LICENSE.txt`. Pyodide and plotly.js are loaded from CDNs when the
+deck runs.
 
 ## Generative AI use disclosure and policy
 

@@ -7,6 +7,7 @@ filters:
   - pyodide-popup
 pyodide-popup:
   packages: [numpy, pandas, matplotlib, plotly]
+  files: [example-data/waits.csv]
 ---
 
 ## The scratchpad
@@ -71,6 +72,58 @@ px.scatter(
     size=[10, 25, 15, 40, 30],
     labels={"x": "Patients waiting", "y": "Mean wait (minutes)"},
 )
+```
+
+## Running straight away
+
+With `autorun="true"`, one click shows the result.
+
+```{.python .pyodide-try autorun="true" show-code="true"}
+sum(range(101))
+```
+
+## A data file
+
+The deck's header lists `files: [example-data/waits.csv]`.
+
+```{.python .pyodide-try show-code="true"}
+import pandas as pd
+
+pd.read_csv("example-data/waits.csv")
+```
+
+## Setup code
+
+A `.pyodide-setup` block isn't shown. This one loads the data for the next two
+slides:
+
+````markdown
+```{.python .pyodide-setup group="waits"}
+import pandas as pd
+
+waits = pd.read_csv("example-data/waits.csv")
+```
+````
+
+```{.python .pyodide-setup group="waits"}
+import pandas as pd
+
+waits = pd.read_csv("example-data/waits.csv")
+```
+
+The button's code can then use `waits`:
+
+```{.python .pyodide-try group="waits" show-code="true"}
+long_waits = waits[waits["wait"] > 10]
+long_waits
+```
+
+## Sharing variables
+
+This button has the same `group="waits"`. Run the one on the previous slide first.
+
+```{.python .pyodide-try group="waits" show-code="true"}
+long_waits["wait"].mean()
 ```
 
 ## An error
@@ -153,9 +206,11 @@ print("this one has no button")
 ::: {style="font-size: 0.75em"}
 | Add to the code block | Default | What it does |
 |---|---|---|
-| `.pyodide-try` | | adds the button (needed for the two below) |
+| `.pyodide-try` | | adds the button (needed for those below) |
 | `show-code="true"` | `"false"` | shows the code on the slide, above the button |
 | `label="Run this"` | `"Try it"` | changes the button's text |
+| `autorun="true"` | `"false"` | runs the code when the window is first opened |
+| `group="name"` | | shares variables with the other buttons of that name |
 
 : {tbl-colwidths="[34,16,50]"}
 :::
@@ -170,7 +225,7 @@ pyodide-popup:
   font-size: 24
 ```
 
-::: {style="font-size: 0.65em"}
+::: {style="font-size: 0.6em"}
 | Option | Default | What it does |
 |---|---|---|
 | `key` | `y` | letter or digit that opens and closes the scratchpad |
@@ -178,6 +233,7 @@ pyodide-popup:
 | `button` | `true` | shows the **Py** button in the bottom-left corner |
 | `preload` | `false` | `idle` starts Python in the background once the deck is ready |
 | `packages` | `[]` | extra packages to install when Python starts |
+| `files` | `[]` | data files and modules for the Python code to use |
 | `font-size` | `20` | text size in the window, in pixels |
 | `pyodide-version` | `"314.0.8"` | version of Pyodide to load |
 
