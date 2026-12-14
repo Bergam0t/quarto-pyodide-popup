@@ -20,10 +20,14 @@ filters:
 Open it with **Y**, the faint **Py** button in the bottom-left corner, or
 **Python scratchpad** in the Tools menu.
 
+![](readme_assets/demo_scratchpad.gif)
+
 - It is blank the first time. After that it remembers your code and output,
   including after a page reload (in that browser, for that deck).
 - **Clear** wipes the code, the output and the variables.
 - After a reload or a Stop, variables are gone: **Re-run all** brings them back.
+
+
 
 ### "Try it" buttons (on a slide)
 
@@ -37,6 +41,8 @@ for i in range(3):
 This shows the code on the slide, with a button below it which opens the window
 with that code ready to run. Each button has its own variables, and
 **Reset to original** restores its code.
+
+![](readme_assets/demo_try_button_plot.gif)
 
 Showing the code is optional. Leave out `show-code="true"` and the slide has only
 the button.
