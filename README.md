@@ -6,14 +6,23 @@ browser with [Pyodide](https://pyodide.org), so there is no server to set up.
 
 ## Install
 
-In your project's folder:
+There are two steps: get the extension into your project, then turn it on in your
+deck.
+
+### 1. Add the extension to your project
+
+Either run this in your project's folder:
 
 ```bash
 quarto add Bergam0t/quarto-pyodide-popup
 ```
 
-Or copy `_extensions/pyodide-popup` into your project's `_extensions` folder. Then
-add the filter to your deck:
+or copy `_extensions/pyodide-popup` into your project's `_extensions` folder.
+
+### 2. Add the filter to your deck
+
+Whichever way you added it, put this in the YAML header of your deck. The
+extension does nothing without it.
 
 ```yaml
 filters:
