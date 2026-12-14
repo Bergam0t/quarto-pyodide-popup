@@ -111,3 +111,30 @@ def test_scratchpad_survives_reload(deck, address):
     expect(deck.runs).to_have_count(1)
     expect(deck.runs.first).to_contain_text("remember me")
     expect(deck.editor).to_have_text("print('remember me')", timeout=60_000)
+
+
+def test_editor_needs_no_download(deck, address):
+    deck.page.route("**/esm.sh/**", lambda route: route.abort())
+    deck.open(address)
+    deck.open_scratchpad()
+    expect(deck.editor).to_be_visible(timeout=1_000)
+    expect(deck.page.locator(".pp-textarea")).to_have_count(0)
+
+
+def test_plain_editor_if_codemirror_is_missing(deck, address):
+    deck.page.route("**/codemirror.js", lambda route: route.abort())
+    deck.open(address)
+    deck.open_scratchpad()
+    area = deck.page.locator(".pp-textarea")
+    area.fill("'plain'")
+    area.press("Control+Enter")
+    deck.wait()
+    expect(deck.runs.locator(".pp-result")).to_have_text("'plain'")
+
+
+def test_single_file_deck(deck, site):
+    path, _ = site.render("single", BODY, to="{revealjs: {embed-resources: true}}")
+    deck.open(path.as_uri())
+    deck.try_it(1)
+    expect(deck.run()).to_contain_text("from the slide")
+    expect(deck.page.locator(".pp-textarea")).to_have_count(0)

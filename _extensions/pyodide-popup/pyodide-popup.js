@@ -29,18 +29,6 @@
   const FONT_KEY = STORAGE_KEY + ":font-size";
   const MAX_SAVED_RUNS = 50;
 
-  // Editor modules. Asked for by major version only, so that esm.sh resolves
-  // each to the same copy its own modules import (CodeMirror breaks with two)
-  const CM_MODULES = [
-    "codemirror@6",
-    "@codemirror/state@6",
-    "@codemirror/view@6",
-    "@codemirror/language@6",
-    "@codemirror/commands@6",
-    "@codemirror/lang-python@6",
-    "@codemirror/theme-one-dark@6"
-  ].map((name) => "https://esm.sh/" + name);
-
   // ---- The worker ---------------------------------------------------------
 
   // Python side of the worker. Runs in its own globals, apart from the user's
@@ -791,8 +779,8 @@ async def run(code, name, setup):
 
   // ---- Editor -------------------------------------------------------------
 
-  // A plain textarea first, so there is something to type into at once; it is
-  // swapped for CodeMirror when that arrives (and stays if it can't)
+  // CodeMirror comes from codemirror.js, built from tools/. The plain textarea
+  // is for when that can't run
   function textareaEditor(parent) {
     const area = el("textarea", "pp-textarea");
     area.spellcheck = false;
@@ -823,29 +811,27 @@ async def run(code, name, setup):
     };
   }
 
-  function codeMirrorEditor(parent, modules) {
-    const [cm, state, view, language, commands, python, theme] = modules;
-
+  function codeMirrorEditor(parent, cm) {
     const extensions = [
-      state.Prec.highest(
-        view.keymap.of([
+      cm.Prec.highest(
+        cm.keymap.of([
           { key: "Mod-Enter", run: () => (runFromEditor(), true) },
           { key: "Shift-Enter", run: () => (runFromEditor(), true) }
         ])
       ),
       cm.basicSetup,
-      view.keymap.of([commands.indentWithTab]),
-      language.indentUnit.of("    "),
-      python.python(),
-      theme.oneDark,
-      view.EditorView.contentAttributes.of({ "aria-label": "Python code" }),
-      view.EditorView.updateListener.of((update) => {
+      cm.keymap.of([cm.indentWithTab]),
+      cm.indentUnit.of("    "),
+      cm.python(),
+      cm.oneDark,
+      cm.EditorView.contentAttributes.of({ "aria-label": "Python code" }),
+      cm.EditorView.updateListener.of((update) => {
         if (update.docChanged) onEdit(update.state.doc.toString());
       })
     ];
 
-    const newState = (doc) => state.EditorState.create({ doc, extensions, selection: { anchor: doc.length } });
-    const instance = new view.EditorView({ state: newState(""), parent });
+    const newState = (doc) => cm.EditorState.create({ doc, extensions, selection: { anchor: doc.length } });
+    const instance = new cm.EditorView({ state: newState(""), parent });
 
     return {
       getValue: () => instance.state.doc.toString(),
@@ -861,21 +847,16 @@ async def run(code, name, setup):
     };
   }
 
-  function upgradeEditor() {
-    Promise.all(CM_MODULES.map((url) => import(url)))
-      .then((modules) => {
-        const plain = editor;
-        const hadFocus = plain.hasFocus();
-        const value = plain.getValue();
-        const better = codeMirrorEditor(ui.editorHost, modules);
-        plain.destroy();
-        editor = better;
-        editor.setValue(value);
-        if (hadFocus) editor.focus();
-      })
-      .catch((err) => {
-        console.warn("pyodide-popup: using a plain editor, CodeMirror did not load", err);
-      });
+  function makeEditor(parent) {
+    const cm = window.PyodidePopupCodeMirror;
+    if (cm) {
+      try {
+        return codeMirrorEditor(parent, cm);
+      } catch (err) {
+        console.warn("pyodide-popup: using a plain editor, CodeMirror did not start", err);
+      }
+    }
+    return textareaEditor(parent);
   }
 
   function onEdit(value) {
@@ -1020,8 +1001,7 @@ async def run(code, name, setup):
     setFontSize(size);
     setStatus(statusState, statusText);
 
-    editor = textareaEditor(editorHost);
-    upgradeEditor();
+    editor = makeEditor(editorHost);
   }
 
   function refresh() {
