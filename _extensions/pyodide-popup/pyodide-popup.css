@@ -113,6 +113,17 @@
   background: #cc6325;
 }
 
+.pyodide-popup .pp-key {
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: 400 14px system-ui, -apple-system, "Segoe UI", sans-serif;
+  opacity: 0.85;
+}
+
 .pyodide-popup .pp-button.pp-run-button {
   background: #2f6b3a;
   border-color: #4c9a5b;

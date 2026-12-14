@@ -24,7 +24,7 @@ Open it with **Y**, the faint **Py** button in the bottom-left corner, or
 
 - It is blank the first time. After that it remembers your code and output,
   including after a page reload (in that browser, for that deck).
-- **Clear** wipes the code, the output and the variables.
+- **Clear** (or Ctrl+L) wipes the code, the output and the variables.
 - After a reload or a Stop, variables are gone: **Re-run all** brings them back.
 
 
@@ -93,6 +93,7 @@ print("hello")
 | Do this | To |
 |---|---|
 | Ctrl+Enter or Shift+Enter | run the code, or just the selected part |
+| Ctrl+L | clear the scratchpad (code, output and variables) |
 | Stop | interrupt a stuck run (Python restarts) |
 | A− / A+ | change the text size |
 | Esc, ✕, or click outside | close |

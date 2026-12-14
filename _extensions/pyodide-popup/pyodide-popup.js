@@ -841,7 +841,9 @@ async def run(code, name):
     const title = el("span", "pp-title");
     const status = el("span", "pp-status");
     status.setAttribute("role", "status");
-    const clear = button("Clear", "Wipe the code, output and variables", () => resetPad(activePad), "pp-button pp-clear");
+    const clear = button("Clear", "Wipe the code, output and variables (Ctrl+L)", () => resetPad(activePad), "pp-button pp-clear");
+    clear.append(" ", el("kbd", "pp-key", "Ctrl+L"));
+    clear.setAttribute("aria-keyshortcuts", "Control+L");
     const reset = button("Reset to original", "Restore this slide's code, and wipe its output and variables", () => resetPad(activePad));
     header.append(
       title,
@@ -883,12 +885,14 @@ async def run(code, name):
 
     ui = { root, panel, title, status, clear, reset, transcript, banner, stop: stopButton, editorHost };
 
-    // CodeMirror can keep hold of Esc when nothing is showing (a completion
-    // still being worked out), so only leave it the key if there is something
-    // on screen for it to dismiss
+    // Caught on the way down, ahead of CodeMirror, which has its own use for
+    // Ctrl+L on a Mac. It can also keep hold of Esc when nothing is showing (a
+    // completion still being worked out), so only leave it the key if there is
+    // something on screen for it to dismiss
     root.addEventListener(
       "keydown",
       (event) => {
+        if (handleClearKey(event)) return;
         if (event.key !== "Escape" || root.querySelector(".cm-tooltip-autocomplete, .cm-search")) return;
         event.preventDefault();
         event.stopPropagation();
@@ -929,6 +933,16 @@ async def run(code, name):
     ui.stop.disabled = !current && !queue.length;
   }
 
+  // Ctrl on a Mac too, where Cmd+L is the address bar
+  function handleClearKey(event) {
+    if (activePad.id !== "scratch" || event.key.toLowerCase() !== "l") return false;
+    if (!event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) resetPad(activePad);
+    return true;
+  }
+
   function handleCloseKeys(event) {
     if (event.key === "Escape" && !event.defaultPrevented) {
       event.preventDefault();
@@ -946,7 +960,7 @@ async def run(code, name):
   function strayKeys(event) {
     if (ui.root.contains(event.target)) return;
     event.stopImmediatePropagation();
-    handleCloseKeys(event);
+    if (!handleClearKey(event)) handleCloseKeys(event);
   }
 
   function open(pad, title) {
