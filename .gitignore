@@ -3,3 +3,5 @@
 *_files/
 node_modules/
 **/*.quarto_ipynb
+
+/.luarc.json
