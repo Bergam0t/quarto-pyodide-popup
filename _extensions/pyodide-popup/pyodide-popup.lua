@@ -17,6 +17,7 @@
 --     files: [data.csv]      # copied to where the Python code can read them
 --     font-size: 20          # px
 --     pyodide-version: "314.0.8"
+--     try-all: false         # true: a "Try it" button on every Python code block
 --
 -- A "Try it" button on a slide, which opens the window with that code in it:
 --
@@ -34,7 +35,8 @@
 --
 -- The work is done in the browser by pyodide-popup.js; this filter only adds
 -- the script, passes the options to it, turns "Try it" blocks into buttons and
--- collects the setup blocks.
+-- collects the setup blocks. The `try-all` buttons are added by the script, as
+-- only the finished page shows where each code block ended up.
 
 local options = {
   key = "y",
@@ -44,12 +46,16 @@ local options = {
   packages = {},
   files = {},
   fontSize = 20,
-  pyodideVersion = "314.0.8"
+  pyodideVersion = "314.0.8",
+  tryAll = false
 }
 
 local snippet_count = 0
 local setup_blocks = {}
 local button_groups = {}
+
+-- The group shared by the buttons which `try-all` adds
+local TRY_ALL_GROUP = "try-all"
 
 -- The files are written into the HTML, so warn when they add a lot to it
 local LARGE_FILES_MB = 5
@@ -133,6 +139,10 @@ local function read_options(meta)
 
   if given["button"] ~= nil then
     options.button = is_true(given["button"])
+  end
+
+  if given["try-all"] ~= nil then
+    options.tryAll = is_true(given["try-all"])
   end
 
   if given["preload"] ~= nil then
@@ -225,6 +235,9 @@ local function setup(meta)
   end
 
   read_options(meta)
+  if options.tryAll then
+    button_groups[TRY_ALL_GROUP] = true
+  end
 
   quarto.doc.add_html_dependency({
     name = "pyodide-popup",
@@ -242,7 +255,8 @@ local function setup(meta)
     button = options.button,
     preload = options.preload,
     fontSize = options.fontSize,
-    pyodideVersion = options.pyodideVersion
+    pyodideVersion = options.pyodideVersion,
+    tryAll = options.tryAll
   }
   -- Left out when empty, as an empty Lua table would encode as {} not []
   if #options.packages > 0 then
@@ -307,6 +321,8 @@ local function code_block(block)
   shown.attributes["show-code"] = nil
   shown.attributes["autorun"] = nil
   shown.attributes["group"] = nil
+  -- It has its button already
+  shown.classes:insert("no-pyodide-try")
 
   return { shown, button }
 end

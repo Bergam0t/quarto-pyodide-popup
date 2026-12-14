@@ -104,6 +104,36 @@ queue
   order you made them.
 - The scratchpad gets no setup code and shares with no button.
 
+### A button on every code block
+
+Rather than marking blocks one at a time, you can have a **Try it** button under
+every Python code block on your slides. It is off unless you turn it on:
+
+```yaml
+pyodide-popup:
+  try-all: true
+```
+
+This covers ordinary ` ```python ` blocks and the code shown by executed
+`{python}` cells. Blocks with no code on the slide (`echo: false`, or in the
+speaker notes) get none, and nor do `echo: fenced` cells. A folded block
+(`code-fold`) shows its button once unfolded.
+
+To leave a block out, add the class `no-pyodide-try` to it or to a div around it.
+For an executed cell, use `#| classes: no-pyodide-try`.
+
+These buttons share their variables, so the deck works like a notebook: **run**
+the earlier code before the code which builds on it. The group they share is
+called `try-all`, so:
+
+- `{.python .pyodide-try group="try-all"}` joins them, for a button with its own
+  `label` or `autorun`
+- `{.python .pyodide-setup group="try-all"}` holds setup code for them alone
+
+Code which reads a data file also needs it listed under
+[`files`](#data-files-and-your-own-modules). The buttons take up room, so check
+that slides with long code still fit.
+
 ### Data files and your own modules
 
 List files under `files`, relative to the deck:
@@ -206,6 +236,7 @@ Set these on a code block, for example
 | `label="Run this"` | `"Try it"` | changes the button's text |
 | `autorun="true"` | `"false"` | runs the code when the window is first opened |
 | `group="name"` | | shares variables with the other buttons of that name |
+| `.no-pyodide-try` | | leaves a block without a button when `try-all` is on |
 
 A block with `.pyodide-setup` (and optionally `group="name"`) holds setup code
 instead of making a button.
@@ -228,6 +259,7 @@ pyodide-popup:
 | `preload` | `false` | `idle` starts Python in the background once the deck is ready |
 | `packages` | `[]` | extra packages to install when Python starts |
 | `files` | `[]` | data files and modules for the Python code to use |
+| `try-all` | `false` | adds a **Try it** button to every Python code block |
 | `font-size` | `20` | text size in the window, in pixels, until you press A− or A+ |
 | `pyodide-version` | `"314.0.8"` | version of Pyodide to load |
 

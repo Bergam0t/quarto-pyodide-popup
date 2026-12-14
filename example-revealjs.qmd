@@ -211,6 +211,7 @@ print("this one has no button")
 | `label="Run this"` | `"Try it"` | changes the button's text |
 | `autorun="true"` | `"false"` | runs the code when the window is first opened |
 | `group="name"` | | shares variables with the other buttons of that name |
+| `.no-pyodide-try` | | leaves a block without a button when `try-all` is on |
 
 : {tbl-colwidths="[34,16,50]"}
 :::
@@ -234,6 +235,7 @@ pyodide-popup:
 | `preload` | `false` | `idle` starts Python in the background once the deck is ready |
 | `packages` | `[]` | extra packages to install when Python starts |
 | `files` | `[]` | data files and modules for the Python code to use |
+| `try-all` | `false` | adds a **Try it** button to every Python code block |
 | `font-size` | `20` | text size in the window, in pixels |
 | `pyodide-version` | `"314.0.8"` | version of Pyodide to load |
 

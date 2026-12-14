@@ -15,7 +15,8 @@
     packages: [],
     files: [],
     fontSize: 20,
-    pyodideVersion: "314.0.8"
+    pyodideVersion: "314.0.8",
+    tryAll: false
   };
   const config = Object.assign({}, defaults, window.PyodidePopupConfig || {});
 
@@ -28,6 +29,8 @@
   const STORAGE_KEY = "pyodide-popup:" + window.location.pathname;
   const FONT_KEY = STORAGE_KEY + ":font-size";
   const MAX_SAVED_RUNS = 50;
+  // The group shared by the buttons which `try-all` adds
+  const TRY_ALL_GROUP = "try-all";
 
   // ---- The worker ---------------------------------------------------------
 
@@ -1160,6 +1163,42 @@ async def run(code, name, setup):
     document.body.appendChild(corner);
   }
 
+  // With `try-all`, a button under every Python code block on the slides. Added
+  // here rather than by the Lua filter, which runs before Quarto has placed code
+  // among its annotations, columns and output
+  function addTryButtons() {
+    let count = 0;
+    for (const pre of document.querySelectorAll(".reveal .slides pre.python")) {
+      if (pre.closest(".no-pyodide-try, .hidden, aside.notes")) continue;
+      // The first only: highlighting lines in steps adds copies of the code
+      const source = pre.querySelector("code");
+      if (!source) continue;
+      const copy = source.cloneNode(true);
+      copy.querySelectorAll(".code-annotation-anchor").forEach((node) => node.remove());
+      if (!copy.textContent.trim()) continue;
+
+      // The same markup as the Lua filter writes for a `.pyodide-try` block
+      const number = "auto-" + ++count;
+      const wrap = el("div", "pyodide-popup-try-wrap");
+      const trigger = el("button", "pyodide-popup-try", "Try it");
+      trigger.type = "button";
+      trigger.setAttribute("data-snippet", number);
+      const data = el("script", null, JSON.stringify({ code: copy.textContent, group: TRY_ALL_GROUP }));
+      data.type = "application/json";
+      data.id = "pyodide-popup-snippet-" + number;
+      wrap.append(trigger, data);
+
+      // Below the code and whatever is wrapped round it
+      let block = pre.closest("div.sourceCode") || pre;
+      for (const selector of [".code-copy-outer-scaffold", ".code-with-filename"]) {
+        if (block.parentElement.matches(selector)) block = block.parentElement;
+      }
+      block.after(wrap);
+    }
+    // The slides are taller now
+    if (count) deck.layout();
+  }
+
   // ---- Wiring into Reveal -------------------------------------------------
 
   function init() {
@@ -1168,8 +1207,11 @@ async def run(code, name, setup):
     const printing =
       (typeof deck.isPrintView === "function" && deck.isPrintView()) ||
       /print-pdf|view=print/i.test(search);
+    if (printing) return;
+    // Ahead of the next line, so that the speaker view lays the slides out alike
+    if (config.tryAll) addTryButtons();
     // The speaker view's slide previews load the deck with `?receiver`
-    if (printing || /receiver/i.test(search)) return;
+    if (/receiver/i.test(search)) return;
 
     document.addEventListener("click", (event) => {
       const trigger = event.target.closest && event.target.closest(".pyodide-popup-try");
