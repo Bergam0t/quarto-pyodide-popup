@@ -13,6 +13,23 @@ pyodide-popup:
 
 Press **Y**, use the **Py** button in the bottom corner, or pick it from the menu.
 
+## Adding a "Try it" button
+
+Add the `.pyodide-try` class to a Python code block. `show-code="true"` also puts
+the code on the slide. This source:
+
+````markdown
+```{.python .pyodide-try show-code="true"}
+print("hello")
+```
+````
+
+gives this:
+
+```{.python .pyodide-try show-code="true"}
+print("hello")
+```
+
 ## A print loop
 
 ```{.python .pyodide-try show-code="true"}
@@ -80,6 +97,12 @@ while True:
 Showing the code on the slide is optional. Leave out `show-code="true"` and only
 the button appears:
 
+````markdown
+```{.python .pyodide-try}
+print("You couldn't see this code until you opened the window")
+```
+````
+
 ```{.python .pyodide-try}
 print("You couldn't see this code until you opened the window")
 ```
@@ -124,6 +147,42 @@ print("This one has the default label and style")
 ```{.python}
 print("this one has no button")
 ```
+
+## Button options
+
+::: {style="font-size: 0.75em"}
+| Add to the code block | Default | What it does |
+|---|---|---|
+| `.pyodide-try` | | adds the button (needed for the two below) |
+| `show-code="true"` | `"false"` | shows the code on the slide, above the button |
+| `label="Run this"` | `"Try it"` | changes the button's text |
+
+: {tbl-colwidths="[34,16,50]"}
+:::
+
+## Deck options
+
+All optional. Set them in the YAML header:
+
+```yaml
+pyodide-popup:
+  packages: [plotly]
+  font-size: 24
+```
+
+::: {style="font-size: 0.65em"}
+| Option | Default | What it does |
+|---|---|---|
+| `key` | `y` | letter or digit that opens and closes the scratchpad |
+| `menu` | `true` | adds **Python scratchpad** to the Tools menu |
+| `button` | `true` | shows the **Py** button in the bottom-left corner |
+| `preload` | `false` | `idle` starts Python in the background once the deck is ready |
+| `packages` | `[]` | extra packages to install when Python starts |
+| `font-size` | `20` | text size in the window, in pixels |
+| `pyodide-version` | `"314.0.8"` | version of Pyodide to load |
+
+: {tbl-colwidths="[22,16,62]"}
+:::
 
 ## Awkward characters
 

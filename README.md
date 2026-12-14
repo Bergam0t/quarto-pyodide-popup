@@ -31,6 +31,8 @@ Open it with **Y**, the faint **Py** button in the bottom-left corner, or
 
 ### "Try it" buttons (on a slide)
 
+Add the `.pyodide-try` class to a Python code block:
+
 ````markdown
 ```{.python .pyodide-try show-code="true"}
 for i in range(3):
@@ -38,8 +40,8 @@ for i in range(3):
 ```
 ````
 
-This shows the code on the slide, with a button below it which opens the window
-with that code ready to run. Each button has its own variables, and
+`show-code="true"` puts the code on the slide, with a button below it which opens
+the window with that code ready to run. Each button has its own variables, and
 **Reset to original** restores its code.
 
 ![](readme_assets/demo_try_button_plot.gif)
@@ -122,16 +124,38 @@ Plotly's servers.
 
 All optional.
 
+### Button options
+
+Set these on a code block, for example
+`{.python .pyodide-try show-code="true" label="Run this"}`.
+
+| Add to the code block | Default | What it does |
+|---|---|---|
+| `.pyodide-try` | | adds the button (needed for the two below) |
+| `show-code="true"` | `"false"` | shows the code on the slide, above the button |
+| `label="Run this"` | `"Try it"` | changes the button's text |
+
+### Deck options
+
+Set these in the YAML header of the deck:
+
 ```yaml
 pyodide-popup:
-  key: y                # letter or digit that opens the scratchpad
-  menu: true            # Tools menu item
-  button: true          # corner button
-  preload: false        # idle: start Python in the background once the deck is ready
-  packages: [simpy]     # installed when Python starts
-  font-size: 20         # px
-  pyodide-version: "314.0.8"
+  packages: [simpy]
+  font-size: 24
 ```
+
+| Option | Default | What it does |
+|---|---|---|
+| `key` | `y` | letter or digit that opens and closes the scratchpad |
+| `menu` | `true` | adds **Python scratchpad** to the Tools menu |
+| `button` | `true` | shows the **Py** button in the bottom-left corner |
+| `preload` | `false` | `idle` starts Python in the background once the deck is ready |
+| `packages` | `[]` | extra packages to install when Python starts |
+| `font-size` | `20` | text size in the window, in pixels |
+| `pyodide-version` | `"314.0.8"` | version of Pyodide to load |
+
+### Packages
 
 Imports of packages that ship with Pyodide (numpy, pandas, matplotlib and so on)
 are loaded automatically. List anything else from PyPI under `packages`; it must
