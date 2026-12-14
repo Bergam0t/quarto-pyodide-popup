@@ -15,12 +15,12 @@ Press **Y**, use the **Py** button in the bottom corner, or pick it from the men
 
 ## A print loop
 
-```{.python .pyodide-try}
+```{.python .pyodide-try show-code="true"}
 for i in range(5):
     print(f"patient {i} arrived")
 ```
 
-## A DataFrame, with the code shown
+## A DataFrame
 
 ```{.python .pyodide-try show-code="true" label="Run this"}
 import pandas as pd
@@ -31,7 +31,7 @@ df
 
 ## A plot
 
-```{.python .pyodide-try}
+```{.python .pyodide-try show-code="true"}
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -43,7 +43,7 @@ plt.show()
 
 ## An error
 
-```{.python .pyodide-try}
+```{.python .pyodide-try show-code="true"}
 def mean(values):
     return sum(values) / len(values)
 
@@ -54,10 +54,54 @@ mean([])
 
 Run it, then press **Stop**.
 
-```{.python .pyodide-try}
+```{.python .pyodide-try show-code="true"}
 print("starting")
 while True:
     pass
+```
+
+## Just the button
+
+Showing the code on the slide is optional. Leave out `show-code="true"` and only
+the button appears:
+
+```{.python .pyodide-try}
+print("You couldn't see this code until you opened the window")
+```
+
+## Customising the button
+
+Change the text with `label`, and the look with CSS. Put a block inside a div
+with a class to style just that button.
+
+```css
+.reveal .solid button.pyodide-popup-try {
+  background: #2f6b3a;
+  border-color: #2f6b3a;
+  border-radius: 6px;
+  color: white;
+}
+```
+
+```{=html}
+<style>
+.reveal .solid button.pyodide-popup-try {
+  background: #2f6b3a;
+  border-color: #2f6b3a;
+  border-radius: 6px;
+  color: white;
+}
+</style>
+```
+
+::: {.solid}
+```{.python .pyodide-try label="Run the simulation"}
+print("This button has its own label and style")
+```
+:::
+
+```{.python .pyodide-try}
+print("This one has the default label and style")
 ```
 
 ## An ordinary code block

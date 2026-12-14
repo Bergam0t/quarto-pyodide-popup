@@ -28,18 +28,59 @@ Open it with **Y**, the faint **Py** button in the bottom-left corner, or
 ### "Try it" buttons (on a slide)
 
 ````markdown
-```{.python .pyodide-try}
+```{.python .pyodide-try show-code="true"}
 for i in range(3):
     print(i)
 ```
 ````
 
-This shows a button which opens the window with that code ready to run. Add
-`label="Run this"` to change the button text, and `show-code="true"` to show the
-code on the slide too. Each button has its own variables, and
+This shows the code on the slide, with a button below it which opens the window
+with that code ready to run. Each button has its own variables, and
 **Reset to original** restores its code.
 
+Showing the code is optional. Leave out `show-code="true"` and the slide has only
+the button.
+
 In any format other than revealjs the block stays an ordinary Python code block.
+
+### Customising the button
+
+Change the text of a button with `label`:
+
+````markdown
+```{.python .pyodide-try label="Run this"}
+print("hello")
+```
+````
+
+Change how it looks with CSS. To restyle every button, add a stylesheet to the
+deck with `css: custom.css` under `revealjs:`, containing for example:
+
+```css
+.reveal button.pyodide-popup-try,
+.reveal button.pyodide-popup-try:hover {
+  background: #2f6b3a;
+  border-color: #2f6b3a;
+  border-radius: 6px;
+  color: white;
+}
+
+/* The arrow before the text: "" removes it */
+.reveal button.pyodide-popup-try::before {
+  content: "";
+}
+```
+
+To restyle only some of them, put those blocks in a div with a class of your
+choice, such as `solid`, and change `.reveal` to `.reveal .solid` in the CSS:
+
+````markdown
+::: {.solid}
+```{.python .pyodide-try}
+print("hello")
+```
+:::
+````
 
 ### In the window
 
