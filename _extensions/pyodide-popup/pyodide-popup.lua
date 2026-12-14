@@ -19,7 +19,7 @@
 --
 -- A "Try it" button on a slide, which opens the window with that code in it:
 --
---   ```{.python .pyodide-try label="Try it" show-code="true"}
+--   ```{.python .pyodide-try label="Try it" show-code="true" autorun="true"}
 --   print("hello")
 --   ```
 --
@@ -180,7 +180,7 @@ local function try_it(block)
     snippet_count,
     escape_html(label),
     snippet_count,
-    script_json({ code = block.text })
+    script_json({ code = block.text, autorun = block.attributes["autorun"] == "true" })
   )
   local button = pandoc.RawBlock("html", html)
 
@@ -192,6 +192,7 @@ local function try_it(block)
   shown.classes = shown.classes:filter(function(class) return class ~= "pyodide-try" end)
   shown.attributes["label"] = nil
   shown.attributes["show-code"] = nil
+  shown.attributes["autorun"] = nil
 
   return { shown, button }
 end

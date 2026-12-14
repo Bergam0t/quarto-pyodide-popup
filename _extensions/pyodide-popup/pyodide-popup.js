@@ -25,7 +25,7 @@
 
   const KEY_LABEL = config.key.toUpperCase();
   const STORAGE_KEY = "pyodide-popup:" + window.location.pathname;
-  const FONT_KEY = "pyodide-popup:font-size";
+  const FONT_KEY = STORAGE_KEY + ":font-size";
   const MAX_SAVED_RUNS = 50;
 
   // Editor modules. Asked for by major version only, so that esm.sh resolves
@@ -234,17 +234,34 @@ async def run(code, name):
       let warning = null;
       if (packages.length) {
         status("Installing " + packages.join(", ") + "…");
-        try {
-          await pyodide.loadPackage("micropip");
-          const micropip = pyodide.pyimport("micropip");
-          await micropip.install(packages);
-        } catch (err) {
-          // Only the last line of micropip's traceback says anything useful here
-          const lines = String((err && err.message) || err).trim().split("\n");
-          warning = "Could not install packages: " + lines[lines.length - 1];
-        }
+        warning = await install(packages);
       }
       self.postMessage({ type: "ready", warning });
+    }
+
+    // Returns what to warn about, or null
+    async function install(packages) {
+      // Only the last line of micropip's traceback says anything useful here
+      const reason = (err) => String((err && err.message) || err).trim().split("\n").pop();
+      let micropip;
+      try {
+        await pyodide.loadPackage("micropip");
+        micropip = pyodide.pyimport("micropip");
+        await micropip.install(packages);
+        return null;
+      } catch (err) {
+        if (!micropip) return "Could not install packages: " + reason(err);
+      }
+      // One at a time, so that one bad name doesn't stop the others
+      const failed = [];
+      for (const name of packages) {
+        try {
+          await micropip.install(name);
+        } catch (err) {
+          failed.push("Could not install " + name + ": " + reason(err));
+        }
+      }
+      return failed.length ? failed.join("\n") : null;
     }
 
     async function run({ id, code, ns }) {
@@ -323,7 +340,9 @@ async def run(code, name):
     if (!pad) {
       const source = document.getElementById("pyodide-popup-snippet-" + number);
       if (!source) return null;
-      pad = makePad(id, JSON.parse(source.textContent).code);
+      const snippet = JSON.parse(source.textContent);
+      pad = makePad(id, snippet.code);
+      pad.autorun = !!snippet.autorun;
       pads.set(id, pad);
     }
     return pad;
@@ -819,6 +838,12 @@ async def run(code, name):
   function setFontSize(size) {
     config.fontSize = Math.min(48, Math.max(10, size));
     ui.root.style.setProperty("--pp-font-size", config.fontSize + "px");
+  }
+
+  // Only a size picked with A− or A+ is remembered: until then the deck's
+  // `font-size` option applies
+  function changeFontSize(step) {
+    setFontSize(config.fontSize + step);
     try {
       window.localStorage.setItem(FONT_KEY, String(config.fontSize));
     } catch (err) {
@@ -849,8 +874,8 @@ async def run(code, name):
       title,
       status,
       el("span", "pp-spacer"),
-      button("A−", "Smaller text", () => setFontSize(config.fontSize - 2)),
-      button("A+", "Larger text", () => setFontSize(config.fontSize + 2)),
+      button("A−", "Smaller text", () => changeFontSize(-2)),
+      button("A+", "Larger text", () => changeFontSize(2)),
       clear,
       reset,
       button("✕", "Close (Esc)", close, "pp-button pp-close")
@@ -1017,6 +1042,7 @@ async def run(code, name):
     const name = heading ? heading.textContent.trim() : "";
     trigger.blur();
     open(pad, name ? "Try it: " + name : "Try it");
+    if (pad.autorun && !pad.runs.length) runCode(pad, pad.code);
   }
 
   // ---- Ways in ------------------------------------------------------------
