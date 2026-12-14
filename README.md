@@ -84,10 +84,19 @@ be pure Python or built for Pyodide.
 
 `quarto preview example-revealjs.qmd`
 
+## Acknowledgements
+
+- [coatless-quarto/pyodide](https://github.com/coatless-quarto/pyodide), which
+  showed what's possible with Pyodide in Quarto. No code is shared with it.
+- [Pyodide](https://pyodide.org) (MPL-2.0), which runs Python in the browser.
+- [CodeMirror](https://codemirror.net) (MIT), the code editor.
+
+Pyodide and CodeMirror are loaded from CDNs when the deck runs; neither is
+bundled with this extension.
 
 ## Generative AI use disclosure and policy
 
-This extension has been written by Claude Opus 5.5.
+This extension has been written by Claude (Opus 5.5 and Sonnet 5.5).
 
 Unlike my core repositories, where all AI-generated code is reviewed, this is just a small helper for slide generation. I have not reviewed all AI-generated code in this instance, but have tested the resulting extension in my own projects.
 
