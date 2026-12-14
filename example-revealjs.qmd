@@ -6,7 +6,7 @@ format:
 filters:
   - pyodide-popup
 pyodide-popup:
-  packages: [numpy, pandas, matplotlib]
+  packages: [numpy, pandas, matplotlib, plotly]
 ---
 
 ## The scratchpad
@@ -39,6 +39,21 @@ x = np.linspace(0, 10, 200)
 plt.plot(x, np.sin(x))
 plt.title("A sine wave")
 plt.show()
+```
+
+## An interactive plot
+
+Hover over the points, drag to zoom, and double-click to zoom back out.
+
+```{.python .pyodide-try show-code="true"}
+import plotly.express as px
+
+px.scatter(
+    x=[5, 12, 18, 25, 31],
+    y=[8, 15, 31, 44, 72],
+    size=[10, 25, 15, 40, 30],
+    labels={"x": "Patients waiting", "y": "Mean wait (minutes)"},
+)
 ```
 
 ## An error

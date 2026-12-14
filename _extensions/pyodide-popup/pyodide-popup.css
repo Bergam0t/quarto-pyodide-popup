@@ -225,6 +225,18 @@
   border-radius: 4px;
 }
 
+/* Sized to fit in the transcript without scrolling */
+.pyodide-popup .pp-plotly {
+  height: 40vh;
+  min-height: 260px;
+  margin: 6px 0;
+  overflow-x: auto;
+}
+
+.pyodide-popup .pp-plotly-plot {
+  height: 100%;
+}
+
 /* ---- Editor ------------------------------------------------------------ */
 
 .pyodide-popup .pp-editor {

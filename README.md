@@ -100,6 +100,23 @@ print("hello")
 The value of the last line is shown, as in a notebook. pandas DataFrames show as
 tables and matplotlib figures appear in the output.
 
+### Interactive plots
+
+[Plotly](https://plotly.com/python/) figures stay interactive: you can hover, zoom
+and pan. Plotly doesn't ship with Pyodide, so list it under `packages`:
+
+```yaml
+pyodide-popup:
+  packages: [plotly]
+```
+
+Then end your code with the figure, or call `fig.show()`. The first plot needs
+an extra download of a few MB, so draw one before you present. Other interactive
+plotting libraries, such as Altair and Bokeh, aren't supported.
+
+Plotly's "Share chart" button is left out, as it uploads the plot's data to
+Plotly's servers.
+
 ## Options
 
 All optional.
@@ -123,8 +140,8 @@ be pure Python or built for Pyodide.
 
 - Nothing is downloaded until the window is first opened, unless `preload: idle`.
   The first start takes a while, so open it once before you present, or preload.
-- It needs an internet connection: Pyodide and the editor come from CDNs. If the
-  editor can't be loaded, a plain text box is used instead.
+- It needs an internet connection: Pyodide, the editor and plotly.js come from
+  CDNs. If the editor can't be loaded, a plain text box is used instead.
 - `input()` isn't available.
 
 ## Test deck
@@ -139,9 +156,11 @@ be pure Python or built for Pyodide.
   showed what's possible with Pyodide in Quarto. No code is shared with it.
 - [Pyodide](https://pyodide.org) (MPL-2.0), which runs Python in the browser.
 - [CodeMirror](https://codemirror.net) (MIT), the code editor.
+- [plotly.js](https://github.com/plotly/plotly.js) (MIT), which draws Plotly
+  figures.
 
-Pyodide and CodeMirror are loaded from CDNs when the deck runs; neither is
-bundled with this extension.
+Pyodide, CodeMirror and plotly.js are loaded from CDNs when the deck runs; none
+is bundled with this extension.
 
 ## Generative AI use disclosure and policy
 

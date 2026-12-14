@@ -44,14 +44,14 @@
 
   // Python side of the worker. Runs in its own globals, apart from the user's
   const PYTHON_HELPERS = `
-import base64, builtins, io, json, linecache, os, sys, traceback, warnings
+import base64, builtins, importlib.util, io, json, linecache, os, sys, traceback, warnings
 from pyodide.code import eval_code_async
 
 os.environ["MPLBACKEND"] = "Agg"
 warnings.filterwarnings("ignore", message=".*non-interactive.*")
 
 _namespaces = {}
-_figures = []
+_figures = []  # [type, content] pairs, in the order they were shown
 _count = 0
 
 def _no_input(*args, **kwargs):
@@ -70,12 +70,48 @@ def _capture_figures(*args, **kwargs):
     for number in plt.get_fignums():
         buffer = io.BytesIO()
         plt.figure(number).savefig(buffer, format="png", bbox_inches="tight", dpi=130)
-        _figures.append("data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode())
+        url = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+        _figures.append(["figure", url])
     plt.close("all")
 
 def prepare_plots():
     import matplotlib.pyplot as plt
     plt.show = _capture_figures
+
+# Plotly draws with JavaScript, so its figures go to the page as data. The page
+# is told which plotly.js this version of Plotly was written for
+def _show_plotly(fig, renderer=None, validate=True, **kwargs):
+    import plotly.io
+    from plotly.offline import get_plotlyjs_version
+    _figures.append(["plotly", json.dumps({
+        "version": get_plotlyjs_version(),
+        "figure": json.loads(plotly.io.to_json(fig, validate=validate)),
+        "config": kwargs.get("config") or {},
+    })])
+
+# Replaces plotly.io.show, which fig.show() calls, as soon as plotly.io has been
+# imported: that can be at any time, as the user may install Plotly mid-run
+class _PlotlyImport:
+    def find_spec(self, name, path=None, target=None):
+        if name != "plotly.io":
+            return None
+        sys.meta_path.remove(self)
+        spec = importlib.util.find_spec(name)
+        if spec is None or spec.loader is None:
+            sys.meta_path.insert(0, self)
+            return spec
+        execute = spec.loader.exec_module
+        def exec_module(module):
+            execute(module)
+            module.show = _show_plotly
+        spec.loader.exec_module = exec_module
+        return spec
+
+sys.meta_path.insert(0, _PlotlyImport())
+
+def _is_plotly(value):
+    module = sys.modules.get("plotly.basedatatypes")
+    return module is not None and isinstance(value, module.BaseFigure)
 
 def reset(name):
     _namespaces.pop(name, None)
@@ -107,11 +143,14 @@ async def run(code, name):
         if value is not None:
             namespace["_"] = value
             rich = None
-            if not isinstance(value, type):
+            plotly_figure = _is_plotly(value)
+            if not plotly_figure and not isinstance(value, type):
                 method = getattr(value, "_repr_html_", None)
                 if callable(method):
                     rich = method()
-            if rich:
+            if plotly_figure:
+                _show_plotly(value)
+            elif rich:
                 out["kind"], out["value"] = "html", rich
             else:
                 text = repr(value)
@@ -307,9 +346,9 @@ async def run(code, name):
     const runs = pad.runs.slice(-MAX_SAVED_RUNS).map((run) => ({
       code: run.code,
       stopped: run.stopped || !run.finished,
-      // Images are too big for localStorage
+      // Plots are too big for localStorage
       parts: run.parts.map((part) =>
-        part.type === "figure" ? { type: "note", text: "(figure: re-run to show it)" } : part
+        part.type === "figure" || part.type === "plotly" ? { type: "note", text: "(figure: re-run to show it)" } : part
       )
     }));
 
@@ -389,6 +428,71 @@ async def run(code, name):
     return holder;
   }
 
+  let plotlyLoading = null;
+
+  // Fetched the first time there is a Plotly figure to draw
+  function loadPlotly(version) {
+    if (!plotlyLoading) {
+      plotlyLoading = new Promise((resolve, reject) => {
+        if (!/^[\w.-]+$/.test(version)) throw new Error("unexpected plotly.js version");
+        const script = el("script");
+        script.src = "https://cdn.jsdelivr.net/npm/plotly.js-dist-min@" + version + "/plotly.min.js";
+        // If the deck has RequireJS, plotly.js would register with that instead
+        // of setting window.Plotly, so hide it until the script has run
+        const define = window.define;
+        window.define = undefined;
+        const finish = (settle, value) => {
+          window.define = define;
+          settle(value);
+        };
+        script.onload = () =>
+          window.Plotly ? finish(resolve, window.Plotly) : finish(reject, new Error("plotly.js did not start"));
+        script.onerror = () => finish(reject, new Error("plotly.js could not be downloaded"));
+        document.head.appendChild(script);
+      });
+      // Try again for the next figure
+      plotlyLoading.catch(() => {
+        plotlyLoading = null;
+      });
+    }
+    return plotlyLoading;
+  }
+
+  function plotlyFigure(text) {
+    const { version, figure, config: options } = JSON.parse(text);
+    const layout = figure.layout || {};
+    // Leave out "Share chart", which uploads the plot's data to Plotly's servers
+    options.modeBarButtonsToRemove = [...(options.modeBarButtonsToRemove || []), "sendChartToCloud"];
+    const node = el("div", "pp-plotly", "Loading the plot…");
+    if (layout.height) node.style.height = layout.height + "px";
+
+    loadPlotly(version)
+      .then((Plotly) => {
+        node.textContent = "";
+        const plot = node.appendChild(el("div", "pp-plotly-plot"));
+        let drawn = null;
+        // Plotly measures its container, which has no size while the window is
+        // closed or showing another snippet. This also follows window resizes
+        new ResizeObserver(() => {
+          if (!node.clientWidth) return;
+          if (drawn) {
+            drawn.then(() => node.clientWidth && Plotly.Plots.resize(plot)).catch(() => {});
+          } else {
+            drawn = Plotly.newPlot(plot, { data: figure.data, layout, frames: figure.frames, config: options });
+            drawn.catch((err) => showPlotlyError(node, err));
+          }
+        }).observe(node);
+      })
+      .catch((err) => showPlotlyError(node, err));
+    return node;
+  }
+
+  function showPlotlyError(node, err) {
+    node.className = "";
+    node.style.height = "";
+    node.replaceChildren(el("pre", "pp-error", "Could not draw the plot: " + ((err && err.message) || err)));
+  }
+
   function addPart(run, type, text) {
     const last = run.parts[run.parts.length - 1];
 
@@ -400,6 +504,8 @@ async def run(code, name):
       let node;
       if (type === "html") {
         node = safeHtml(text);
+      } else if (type === "plotly") {
+        node = plotlyFigure(text);
       } else if (type === "figure") {
         node = el("img", "pp-figure");
         node.alt = "Plot";
@@ -509,7 +615,7 @@ async def run(code, name):
       if (!current || message.id !== current.id) return;
       const run = current;
       const result = message.result;
-      (result.figures || []).forEach((url) => addPart(run, "figure", url));
+      (result.figures || []).forEach(([type, content]) => addPart(run, type, content));
       if (result.kind) addPart(run, result.kind, result.value);
       if (result.error) addPart(run, "error", result.error);
       run.finished = true;
