@@ -24,8 +24,17 @@
 --   print("hello")
 --   ```
 --
+-- Buttons with the same group="name" share their variables. A setup block is
+-- not shown, and runs before the first run of each button (with a group, only of
+-- the buttons in that group):
+--
+--   ```{.python .pyodide-setup group="name"}
+--   import pandas as pd
+--   ```
+--
 -- The work is done in the browser by pyodide-popup.js; this filter only adds
--- the script, passes the options to it and turns "Try it" blocks into buttons.
+-- the script, passes the options to it, turns "Try it" blocks into buttons and
+-- collects the setup blocks.
 
 local options = {
   key = "y",
@@ -39,6 +48,8 @@ local options = {
 }
 
 local snippet_count = 0
+local setup_blocks = {}
+local button_groups = {}
 
 -- The files are written into the HTML, so warn when they add a lot to it
 local LARGE_FILES_MB = 5
@@ -247,10 +258,25 @@ local function setup(meta)
   return nil
 end
 
--- Outside revealjs the block is left as an ordinary Python code block
-local function try_it(block)
-  if not quarto.doc.is_format("revealjs") or not block.classes:includes("pyodide-try") then
+-- Outside revealjs both kinds are left as ordinary Python code blocks
+local function code_block(block)
+  if not quarto.doc.is_format("revealjs") then
     return nil
+  end
+
+  local group = block.attributes["group"]
+
+  if block.classes:includes("pyodide-setup") then
+    table.insert(setup_blocks, { code = block.text, group = group })
+    return {}
+  end
+
+  if not block.classes:includes("pyodide-try") then
+    return nil
+  end
+
+  if group then
+    button_groups[group] = true
   end
 
   snippet_count = snippet_count + 1
@@ -264,7 +290,7 @@ local function try_it(block)
     snippet_count,
     escape_html(label),
     snippet_count,
-    script_json({ code = block.text, autorun = block.attributes["autorun"] == "true" })
+    script_json({ code = block.text, group = group, autorun = block.attributes["autorun"] == "true" })
   )
   local button = pandoc.RawBlock("html", html)
 
@@ -277,11 +303,34 @@ local function try_it(block)
   shown.attributes["label"] = nil
   shown.attributes["show-code"] = nil
   shown.attributes["autorun"] = nil
+  shown.attributes["group"] = nil
 
   return { shown, button }
 end
 
+-- Passed to the script in the header: anything added to the body, ahead of the
+-- first heading, would make an empty slide
+local function add_setup_blocks()
+  if #setup_blocks == 0 then
+    return nil
+  end
+
+  for _, block in ipairs(setup_blocks) do
+    if block.group and not button_groups[block.group] then
+      warn('no button has group="' .. block.group .. '", so its setup code never runs')
+    end
+  end
+
+  quarto.doc.include_text(
+    "in-header",
+    "<script>window.PyodidePopupSetup = " .. script_json(setup_blocks) .. ";</script>"
+  )
+
+  return nil
+end
+
 return {
   { Meta = setup },
-  { CodeBlock = try_it }
+  { CodeBlock = code_block },
+  { Pandoc = add_setup_blocks }
 }

@@ -141,16 +141,36 @@ def _format_error(error):
     report.stack = traceback.StackSummary.from_list([f for f in report.stack if f.filename != "<exec>"])
     return "".join(report.format())
 
-async def run(code, name):
+# Lets tracebacks show the offending line
+def _remember(filename, code):
+    linecache.cache[filename] = (len(code), None, code.splitlines(True), filename)
+    return filename
+
+# Fresh variables get the deck's setup code first. If that fails they are thrown
+# away, so that the next run tries again
+async def _set_up(name, blocks):
+    namespace = _namespaces[name] = {"__name__": "__main__"}
+    try:
+        for index, block in enumerate(blocks):
+            filename = _remember(f"<run {_count} setup {index}>", block)
+            await eval_code_async(block, globals=namespace, filename=filename)
+    except BaseException:
+        del _namespaces[name]
+        raise
+
+async def run(code, name, setup):
     global _count
     _count += 1
-    filename = f"<run {_count}>"
-    # Lets tracebacks show the offending line
-    linecache.cache[filename] = (len(code), None, code.splitlines(True), filename)
-    namespace = _namespaces.setdefault(name, {"__name__": "__main__"})
+    filename = _remember(f"<run {_count}>", code)
     out = {"kind": None, "value": None, "error": None, "figures": []}
     _figures.clear()
+    in_setup = False
     try:
+        if name not in _namespaces:
+            in_setup = True
+            await _set_up(name, json.loads(setup))
+            in_setup = False
+        namespace = _namespaces[name]
         value = await eval_code_async(
             code, globals=namespace, filename=filename, return_mode="last_expr"
         )
@@ -173,6 +193,8 @@ async def run(code, name):
                 out["kind"], out["value"] = "result", text
     except BaseException as error:
         out["error"] = _format_error(error)
+        if in_setup:
+            out["error"] = "The setup code failed, so this was not run.\\n" + out["error"]
     try:
         _capture_figures()
     except Exception as error:
@@ -289,20 +311,23 @@ async def run(code, name):
       return failed.length ? failed.join("\n") : null;
     }
 
-    async function run({ id, code, ns }) {
+    async function run({ id, code, ns, setup }) {
       runId = id;
       sent = 0;
       let result;
       try {
-        await pyodide.loadPackagesFromImports(code, {
-          messageCallback: () => {},
-          errorCallback: (text) => emit("stderr", text + "\n")
-        });
+        // One at a time: a syntax error in one would hide the others' imports
+        for (const source of [...setup, code]) {
+          await pyodide.loadPackagesFromImports(source, {
+            messageCallback: () => {},
+            errorCallback: (text) => emit("stderr", text + "\n")
+          });
+        }
         if (!plotsReady && pyodide.loadedPackages.matplotlib) {
           helpers.get("prepare_plots")();
           plotsReady = true;
         }
-        result = JSON.parse(await helpers.get("run")(code, ns));
+        result = JSON.parse(await helpers.get("run")(code, ns, JSON.stringify(setup)));
       } catch (err) {
         result = { error: String((err && err.message) || err), figures: [] };
       }
@@ -325,7 +350,9 @@ async def run(code, name):
   // ---- State --------------------------------------------------------------
 
   // A "pad" is what the window shows: the scratchpad, or one slide's snippet.
-  // Each has its own code, transcript and Python namespace
+  // Each has its own code and transcript. Its variables are in the namespace
+  // `ns`, which only the snippets of one group share
+  const setupBlocks = window.PyodidePopupSetup || [];
   const pads = new Map();
   let activePad = null;
 
@@ -346,7 +373,7 @@ async def run(code, name):
 
   function makePad(id, original) {
     const log = el("div", "pp-log");
-    return { id, original, code: original, runs: [], stale: false, log };
+    return { id, ns: id, setup: [], original, code: original, runs: [], stale: false, log };
   }
 
   function scratchPad() {
@@ -368,6 +395,11 @@ async def run(code, name):
       const snippet = JSON.parse(source.textContent);
       pad = makePad(id, snippet.code);
       pad.autorun = !!snippet.autorun;
+      pad.grouped = !!snippet.group;
+      if (snippet.group) pad.ns = "group-" + snippet.group;
+      pad.setup = setupBlocks
+        .filter((block) => !block.group || block.group === snippet.group)
+        .map((block) => block.code);
       pads.set(id, pad);
     }
     return pad;
@@ -445,7 +477,8 @@ async def run(code, name):
   }
 
   function addRun(pad, code) {
-    const run = { pad, code, parts: [], nodes: [], finished: false, stopped: false };
+    // Numbered in the order they were asked for, across all pads
+    const run = { id: nextRunId++, pad, code, parts: [], nodes: [], finished: false, stopped: false };
     run.el = el("div", "pp-run");
     run.el.appendChild(el("pre", "pp-code", code));
     pad.log.appendChild(run.el);
@@ -677,7 +710,8 @@ async def run(code, name):
   function pump() {
     if (!current && workerReady && queue.length) {
       current = queue.shift();
-      worker.postMessage({ type: "run", id: current.id, code: current.code, ns: current.pad.id });
+      const { id, code, pad } = current;
+      worker.postMessage({ type: "run", id, code, ns: pad.ns, setup: pad.setup });
       setStatus("running", "Running…");
     }
     refresh();
@@ -686,7 +720,6 @@ async def run(code, name):
   function runCode(pad, code) {
     if (!code.trim()) return;
     const run = addRun(pad, code);
-    run.id = nextRunId++;
     run.el.classList.add("is-pending");
     queue.push(run);
     startWorker();
@@ -722,12 +755,21 @@ async def run(code, name):
     refresh();
   }
 
+  // The pads which share this one's variables, itself included
+  function sharing(pad) {
+    return Array.from(pads.values()).filter((other) => other.ns === pad.ns);
+  }
+
   function rerunAll(pad) {
+    const group = sharing(pad);
     // Skip the runs that were stopped: one of them is probably why
-    const codes = pad.runs.filter((run) => !run.stopped).map((run) => run.code);
-    clearLog(pad);
-    if (worker) worker.postMessage({ type: "reset", ns: pad.id });
-    codes.forEach((code) => runCode(pad, code));
+    const runs = group
+      .flatMap((member) => member.runs)
+      .filter((run) => !run.stopped)
+      .sort((a, b) => a.id - b.id);
+    group.forEach(clearLog);
+    if (worker) worker.postMessage({ type: "reset", ns: pad.ns });
+    runs.forEach((run) => runCode(run.pad, run.code));
     refresh();
   }
 
@@ -736,7 +778,11 @@ async def run(code, name):
     if (current && current.pad === pad) stop();
     clearLog(pad);
     pad.code = pad.original;
-    if (worker) worker.postMessage({ type: "reset", ns: pad.id });
+    if (worker) worker.postMessage({ type: "reset", ns: pad.ns });
+    // The rest of a group have lost their variables too
+    sharing(pad).forEach((other) => {
+      other.stale = other.runs.length > 0;
+    });
     if (editor) editor.setValue(pad.code);
     if (pad.id === "scratch") save();
     refresh();
@@ -910,7 +956,7 @@ async def run(code, name):
     const transcript = el("div", "pp-transcript");
     const banner = el("div", "pp-banner");
     banner.append(
-      el("span", null, "Python has restarted: variables from earlier runs are gone."),
+      el("span", null, "Variables from earlier runs are gone."),
       button("Re-run all", "Run the earlier code again, in order", () => {
         rerunAll(activePad);
         focusEditor();
@@ -1021,6 +1067,9 @@ async def run(code, name):
     ui.title.textContent = title;
     ui.clear.hidden = pad.id !== "scratch";
     ui.reset.hidden = pad.id === "scratch";
+    ui.reset.title = pad.grouped
+      ? "Restore this slide's code, and wipe its output and the variables its group shares"
+      : "Restore this slide's code, and wipe its output and variables";
     ui.transcript.replaceChildren(pad.log);
     showWarning();
     editor.setValue(pad.code);
