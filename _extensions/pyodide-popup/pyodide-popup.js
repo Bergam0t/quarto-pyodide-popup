@@ -13,6 +13,7 @@
     button: true,
     preload: false,
     packages: [],
+    files: [],
     fontSize: 20,
     pyodideVersion: "314.0.8"
   };
@@ -112,6 +113,19 @@ sys.meta_path.insert(0, _PlotlyImport())
 def _is_plotly(value):
     module = sys.modules.get("plotly.basedatatypes")
     return module is not None and isinstance(value, module.BaseFigure)
+
+# One of the deck's \`files\`. Returns the source of a Python module, so that
+# the packages it imports can be loaded
+def add_file(path, content):
+    data = base64.b64decode(content)
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(path, "wb") as file:
+        file.write(data)
+    importlib.invalidate_caches()
+    if path.endswith(".py"):
+        return data.decode("utf-8", "replace")
 
 def reset(name):
     _namespaces.pop(name, None)
@@ -221,7 +235,7 @@ async def run(code, name):
 
     const status = (text) => self.postMessage({ type: "status", text });
 
-    async function init({ indexURL, packages, helperCode }) {
+    async function init({ indexURL, packages, files, helperCode }) {
       status("Loading Python…");
       const { loadPyodide } = await import(indexURL + "pyodide.mjs");
       pyodide = await loadPyodide({ indexURL });
@@ -231,18 +245,29 @@ async def run(code, name):
       helpers = pyodide.toPy({});
       await pyodide.runPythonAsync(helperCode, { globals: helpers });
 
-      let warning = null;
+      const warnings = [];
       if (packages.length) {
         status("Installing " + packages.join(", ") + "…");
-        warning = await install(packages);
+        warnings.push(await install(packages));
       }
-      self.postMessage({ type: "ready", warning });
+      for (const file of files) {
+        try {
+          const source = helpers.get("add_file")(file.path, file.content);
+          if (source) await pyodide.loadPackagesFromImports(source, { messageCallback: () => {} });
+        } catch (err) {
+          warnings.push("Could not add " + file.path + ": " + lastLine(err));
+        }
+      }
+      self.postMessage({ type: "ready", warning: warnings.filter(Boolean).join("\n") || null });
+    }
+
+    // Only the last line of a Python traceback says anything useful here
+    function lastLine(err) {
+      return String((err && err.message) || err).trim().split("\n").pop();
     }
 
     // Returns what to warn about, or null
     async function install(packages) {
-      // Only the last line of micropip's traceback says anything useful here
-      const reason = (err) => String((err && err.message) || err).trim().split("\n").pop();
       let micropip;
       try {
         await pyodide.loadPackage("micropip");
@@ -250,7 +275,7 @@ async def run(code, name):
         await micropip.install(packages);
         return null;
       } catch (err) {
-        if (!micropip) return "Could not install packages: " + reason(err);
+        if (!micropip) return "Could not install packages: " + lastLine(err);
       }
       // One at a time, so that one bad name doesn't stop the others
       const failed = [];
@@ -258,7 +283,7 @@ async def run(code, name):
         try {
           await micropip.install(name);
         } catch (err) {
-          failed.push("Could not install " + name + ": " + reason(err));
+          failed.push("Could not install " + name + ": " + lastLine(err));
         }
       }
       return failed.length ? failed.join("\n") : null;
@@ -579,6 +604,7 @@ async def run(code, name):
       type: "init",
       indexURL: "https://cdn.jsdelivr.net/pyodide/v" + config.pyodideVersion + "/full/",
       packages: config.packages || [],
+      files: config.files || [],
       helperCode: PYTHON_HELPERS
     });
     setStatus("loading", "Loading Python…");

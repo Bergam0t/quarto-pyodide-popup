@@ -14,6 +14,7 @@
 --     button: true           # small teacher button in the bottom-left corner
 --     preload: false         # false: load Python on first open. idle: warm up early
 --     packages: [numpy]      # installed when Python starts
+--     files: [data.csv]      # copied to where the Python code can read them
 --     font-size: 20          # px
 --     pyodide-version: "314.0.8"
 --
@@ -32,11 +33,15 @@ local options = {
   button = true,
   preload = false,
   packages = {},
+  files = {},
   fontSize = 20,
   pyodideVersion = "314.0.8"
 }
 
 local snippet_count = 0
+
+-- The files are written into the HTML, so warn when they add a lot to it
+local LARGE_FILES_MB = 5
 
 local function warn(message)
   quarto.log.warning("pyodide-popup: " .. message)
@@ -52,6 +57,45 @@ local function is_true(value)
   end
 
   return pandoc.utils.stringify(value) == "true"
+end
+
+-- Quarto reads metadata as Markdown, which turns __init__.py into a bold "init"
+-- and data\x.csv into "data" and a LaTeX command. This puts a file name back
+local function as_typed(value)
+  if pandoc.utils.type(value) ~= "Inlines" then
+    return pandoc.utils.stringify(value)
+  end
+
+  local marks = { Strong = "__", Emph = "_", Strikeout = "~~", Subscript = "~", Superscript = "^" }
+  local parts = {}
+  for _, item in ipairs(value) do
+    local mark = marks[item.t]
+    if mark then
+      table.insert(parts, mark .. as_typed(item.content) .. mark)
+    elseif item.t == "Quoted" then
+      local quote = item.quotetype == "DoubleQuote" and '"' or "'"
+      table.insert(parts, quote .. as_typed(item.content) .. quote)
+    elseif item.t == "Str" or item.t == "Code" or item.t == "RawInline" then
+      table.insert(parts, item.text)
+    else
+      table.insert(parts, pandoc.utils.stringify(item))
+    end
+  end
+
+  -- And the typographic punctuation
+  return (table.concat(parts)
+    :gsub("\u{2019}", "'")
+    :gsub("\u{2014}", "---")
+    :gsub("\u{2013}", "--")
+    :gsub("\u{2026}", "..."))
+end
+
+-- A single value or a list of them, as a list
+local function as_list(value)
+  if pandoc.utils.type(value) == "List" then
+    return value
+  end
+  return { value }
 end
 
 local function read_options(meta)
@@ -89,13 +133,16 @@ local function read_options(meta)
   end
 
   if given["packages"] ~= nil then
-    local list = given["packages"]
-    if pandoc.utils.type(list) ~= "List" then
-      list = { list }
-    end
     options.packages = {}
-    for _, item in ipairs(list) do
+    for _, item in ipairs(as_list(given["packages"])) do
       table.insert(options.packages, pandoc.utils.stringify(item))
+    end
+  end
+
+  if given["files"] ~= nil then
+    options.files = {}
+    for _, item in ipairs(as_list(given["files"])) do
+      table.insert(options.files, as_typed(item))
     end
   end
 
@@ -128,6 +175,39 @@ local function escape_html(text)
   return (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
 end
 
+-- The files named by the `files` option, found relative to the deck
+local function read_files(names)
+  local folder = pandoc.path.directory(quarto.doc.input_file)
+  local files = {}
+  local total = 0
+
+  for _, name in ipairs(names) do
+    local path = name:gsub("\\", "/"):gsub("^%./", "")
+    if path:match("^/") or path:match("^%a:") then
+      warn("files must be given relative to the deck, leaving out " .. name)
+    else
+      local handle = io.open(pandoc.path.join({ folder, path }), "rb")
+      local content = handle and handle:read("a")
+      if handle then
+        handle:close()
+      end
+
+      if content then
+        total = total + #content
+        table.insert(files, { path = path, content = quarto.base64.encode(content) })
+      else
+        warn("could not read the file " .. name)
+      end
+    end
+  end
+
+  if total > LARGE_FILES_MB * 1024 * 1024 then
+    warn(string.format("files add %.1f MB to the deck, which may make it slow to open", total / 1024 / 1024))
+  end
+
+  return files
+end
+
 local function setup(meta)
   if not quarto.doc.is_format("revealjs") then
     return nil
@@ -153,6 +233,10 @@ local function setup(meta)
   -- Left out when empty, as an empty Lua table would encode as {} not []
   if #options.packages > 0 then
     config.packages = options.packages
+  end
+  local files = read_files(options.files)
+  if #files > 0 then
+    config.files = files
   end
 
   quarto.doc.include_text(
