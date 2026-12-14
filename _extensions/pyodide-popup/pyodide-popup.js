@@ -1168,7 +1168,7 @@ async def run(code, name, setup):
   // among its annotations, columns and output
   function addTryButtons() {
     let count = 0;
-    for (const pre of document.querySelectorAll(".reveal .slides pre.python")) {
+    for (const pre of document.querySelectorAll(".reveal .slides pre:is(.python, .py)")) {
       if (pre.closest(".no-pyodide-try, .hidden, aside.notes")) continue;
       // The first only: highlighting lines in steps adds copies of the code
       const source = pre.querySelector("code");

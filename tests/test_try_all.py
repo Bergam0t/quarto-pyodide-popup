@@ -129,6 +129,12 @@ right = 2
 ```
 :::
 
+## Short name
+
+```py
+short = 1
+```
+
 ## Left out
 
 ```{.python .no-pyodide-try}
@@ -179,6 +185,7 @@ SOURCES = [
     "onward = 1",
     "left = 1",
     "right = 2",
+    "short = 1",
 ]
 
 AUTO = '.pyodide-popup-try[data-snippet^="auto-"]'
