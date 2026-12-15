@@ -3,10 +3,10 @@
 import { basicSetup } from "codemirror";
 import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { indentUnit } from "@codemirror/language";
+import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { indentWithTab } from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
-import { oneDark } from "@codemirror/theme-one-dark";
+import { tags } from "@lezer/highlight";
 
 window.PyodidePopupCodeMirror = {
   basicSetup,
@@ -14,8 +14,10 @@ window.PyodidePopupCodeMirror = {
   Prec,
   EditorView,
   keymap,
+  HighlightStyle,
   indentUnit,
   indentWithTab,
+  syntaxHighlighting,
   python,
-  oneDark
+  tags
 };

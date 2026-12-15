@@ -190,6 +190,61 @@ print("hello")
 :::
 ````
 
+### Styling the window
+
+The window's colours and fonts are CSS variables, so a few lines in your deck's
+stylesheet (`css: custom.css` under `revealjs:`) restyle it. To change every
+window, set them on `.pyodide-popup`:
+
+```css
+.pyodide-popup {
+  --pp-bg: #F3ECDA;         /* the output area */
+  --pp-surface: #E8DEC4;    /* header, toolbar and editor */
+  --pp-text: #13281F;
+  --pp-editor-text: #13281F;
+  --pp-run-bg: #1E5F55;
+  --pp-syntax-keyword: #4C437F;
+}
+```
+
+To style only the window that one button opens, give the block a
+`popup-class`. Its window has that class while it is open:
+
+````markdown
+```{.python .pyodide-try popup-class="cream"}
+print("hello")
+```
+````
+
+```css
+.pyodide-popup.cream {
+  --pp-bg: #F3ECDA;
+}
+```
+
+`popup-class` also works on a div around code blocks, which is how to reach the
+buttons that `try-all` adds and executed `{python}` cells:
+`::: {popup-class="cream"}`. Separate several classes with spaces. The
+scratchpad's window has the class `is-scratchpad`.
+
+The main variables:
+
+| Variable | Sets |
+|---|---|
+| `--pp-bg`, `--pp-surface`, `--pp-border` | the output area; the header, toolbar and editor; the lines between them |
+| `--pp-text`, `--pp-muted` | text in the window, and hints and code echoed in the output |
+| `--pp-editor-bg`, `--pp-editor-text`, `--pp-caret`, `--pp-selection` | the code editor |
+| `--pp-button-bg`, `--pp-button-text`, `--pp-run-bg`, `--pp-run-text` | the buttons, and the Run button |
+| `--pp-result`, `--pp-stderr`, `--pp-error` | the value of the last line, warnings and errors |
+| `--pp-syntax-keyword`, `-string`, `-number`, `-comment`, `-function` | syntax colours in the editor |
+| `--pp-font`, `--pp-mono-font`, `--pp-radius` | fonts, and the window's rounded corners |
+| `--pp-color-scheme` | `light` or `dark`, for scrollbars and checkboxes to match (unset: the deck's) |
+
+The full list, with the default value of each, is at the top of
+`_extensions/pyodide-popup/pyodide-popup.css`. For a light window, set the
+syntax colours too, as the defaults are made for a dark background. The example
+deck has a complete light style.
+
 ### In the window
 
 | Do this | To |
@@ -236,6 +291,7 @@ Set these on a code block, for example
 | `label="Run this"` | `"Try it"` | changes the button's text |
 | `autorun="true"` | `"false"` | runs the code when the window is first opened |
 | `group="name"` | | shares variables with the other buttons of that name |
+| `popup-class="name"` | | adds a class to its window, to [style it](#styling-the-window) with CSS |
 | `.no-pyodide-try` | | leaves a block without a button when `try-all` is on |
 
 A block with `.pyodide-setup` (and optionally `group="name"`) holds setup code

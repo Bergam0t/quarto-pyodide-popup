@@ -195,6 +195,99 @@ print("This button has its own label and style")
 print("This one has the default label and style")
 ```
 
+## Styling the window
+
+The window's colours are CSS variables. Set them on `.pyodide-popup` for every
+window, or add `popup-class="cream"` to a block for just its window:
+
+```css
+.pyodide-popup.cream {
+  --pp-bg: #F3ECDA;
+  --pp-text: #13281F;
+  --pp-run-bg: #1E5F55;
+  --pp-syntax-keyword: #4C437F;
+  /* and the rest: see this deck's source */
+}
+```
+
+```{=html}
+<style>
+.pyodide-popup.cream {
+  --pp-backdrop: rgba(19, 40, 31, 0.6);
+  --pp-color-scheme: light;
+  --pp-font: "Federo", "Segoe UI", system-ui, sans-serif;
+  --pp-mono-font: "Source Code Pro", ui-monospace, Consolas, monospace;
+
+  --pp-bg: #F3ECDA;
+  --pp-surface: #E8DEC4;
+  --pp-text: #13281F;
+  --pp-muted: #4A5A4E;
+  --pp-placeholder: #6B7568;
+  --pp-border: #C9BC9A;
+  --pp-highlight: #E2D6B8;
+  --pp-accent: #1E5F55;
+
+  --pp-button-bg: #FBF7EC;
+  --pp-button-hover: #E2D6B8;
+  --pp-button-border: #C9BC9A;
+  --pp-button-text: #13281F;
+  --pp-run-bg: #1E5F55;
+  --pp-run-hover: #17493F;
+  --pp-run-border: #1E5F55;
+  --pp-clear-bg: #7E4519;
+  --pp-clear-hover: #6A3913;
+  --pp-clear-border: #7E4519;
+
+  --pp-status-bg: #E2D6B8;
+  --pp-status-busy: #F0D88F;
+  --pp-status-ready: #CDE3DC;
+  --pp-status-failed: #EBC9CB;
+  --pp-banner-bg: #F0E2B6;
+
+  --pp-stderr: #7A5B12;
+  --pp-error: #7D3540;
+  --pp-result: #1E5F55;
+
+  --pp-editor-bg: #FBF7EC;
+  --pp-editor-text: #13281F;
+  --pp-editor-panel: #E8DEC4;
+  --pp-caret: #1E5F55;
+  --pp-selection: #D9CDAE;
+  --pp-gutter-text: #6B7568;
+  --pp-tooltip-bg: #FBF7EC;
+
+  --pp-syntax-keyword: #4C437F;
+  --pp-syntax-operator: #4C437F;
+  --pp-syntax-name: #7D3540;
+  --pp-syntax-function: #7A5B12;
+  --pp-syntax-type: #7A5B12;
+  --pp-syntax-constant: #7E4519;
+  --pp-syntax-number: #7E4519;
+  --pp-syntax-string: #1E5F55;
+  --pp-syntax-comment: #6B7568;
+  --pp-syntax-invalid: #7D3540;
+}
+</style>
+```
+
+```{.python .pyodide-try popup-class="cream" label="Open the cream window" autorun="true"}
+# Every colour in this window comes from a CSS variable
+def mean(values):
+    return sum(values) / len(values)
+
+print(mean([4, 7, 12]), "minutes")
+"done"
+```
+
+```{.python .pyodide-try label="Open the default window" autorun="true"}
+# Every colour in this window comes from a CSS variable
+def mean(values):
+    return sum(values) / len(values)
+
+print(mean([4, 7, 12]), "minutes")
+"done"
+```
+
 ## An ordinary code block
 
 ```{.python}
@@ -211,6 +304,7 @@ print("this one has no button")
 | `label="Run this"` | `"Try it"` | changes the button's text |
 | `autorun="true"` | `"false"` | runs the code when the window is first opened |
 | `group="name"` | | shares variables with the other buttons of that name |
+| `popup-class="name"` | | adds a class to its window, to style it with CSS |
 | `.no-pyodide-try` | | leaves a block without a button when `try-all` is on |
 
 : {tbl-colwidths="[34,16,50]"}
