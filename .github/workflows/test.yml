@@ -42,4 +42,8 @@ jobs:
         with:
           version: "1.4.557"
 
-      - run: quarto render example-revealjs.qmd
+      # The example uses the sammi-brand house style, which isn't part of this
+      # extension: test a copy with plain revealjs, so this job only checks
+      # pyodide-popup against old Quarto
+      - run: sed 's/^  sammi-brand-revealjs:/  revealjs:/' example-revealjs.qmd > example-plain.qmd
+      - run: quarto render example-plain.qmd

@@ -7,3 +7,6 @@ node_modules/
 /.luarc.json
 __pycache__/
 .pytest_cache/
+
+# Installed for the example only; not shipped with this extension
+_extensions/bergam0t/sammi-brand/

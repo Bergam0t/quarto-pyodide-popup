@@ -21,6 +21,11 @@ jobs:
 
       - uses: quarto-dev/quarto-actions/setup@v2
 
+      # The house style for the example only: installed here rather than
+      # committed, so `quarto add` of this repo doesn't install it too
+      - name: Install the brand for the example
+        run: quarto add bergam0t/quarto-sammi-brand --no-prompt
+
       # Python runs in the viewer's browser, so none is needed here.
       - name: Render the deck as the site's home page
         run: quarto render example-revealjs.qmd --output index.html --output-dir _site

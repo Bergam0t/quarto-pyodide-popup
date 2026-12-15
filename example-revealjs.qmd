@@ -1,7 +1,7 @@
 ---
 title: "pyodide-popup test deck"
 format:
-  revealjs:
+  sammi-brand-revealjs:
     chalkboard: true
 filters:
   - pyodide-popup
@@ -167,8 +167,8 @@ with a class to style just that button.
 
 ```css
 .reveal .solid button.pyodide-popup-try {
-  background: #2f6b3a;
-  border-color: #2f6b3a;
+  background: #1E5F55;
+  border-color: #1E5F55;
   border-radius: 6px;
   color: white;
 }
@@ -177,8 +177,8 @@ with a class to style just that button.
 ```{=html}
 <style>
 .reveal .solid button.pyodide-popup-try {
-  background: #2f6b3a;
-  border-color: #2f6b3a;
+  background: #1E5F55;
+  border-color: #1E5F55;
   border-radius: 6px;
   color: white;
 }
