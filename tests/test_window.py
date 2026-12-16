@@ -100,6 +100,52 @@ def test_stop_then_rerun_all(deck, address):
     expect(deck.run("kept").locator(".pp-result")).to_have_text("'still here'")
 
 
+def editor_height(deck):
+    return deck.page.locator(".pp-editor").bounding_box()["height"]
+
+
+def test_drag_to_resize(deck, address):
+    deck.open(address)
+    deck.open_scratchpad()
+    expect(deck.editor).to_be_visible()
+    original = editor_height(deck)
+
+    splitter = deck.page.locator(".pp-splitter")
+    box = splitter.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    deck.page.mouse.move(x, y)
+    deck.page.mouse.down()
+    deck.page.mouse.move(x, y - 75)
+    deck.page.mouse.move(x, y - 150)
+    deck.page.mouse.up()
+    assert editor_height(deck) == pytest.approx(original + 150, abs=3)
+    expect(deck.window).to_be_visible()
+
+    # Remembered
+    deck.close()
+    deck.reload()
+    deck.open_scratchpad()
+    assert editor_height(deck) == pytest.approx(original + 150, abs=3)
+
+    # The output keeps some room however far it is dragged
+    box = splitter.bounding_box()
+    deck.page.mouse.move(x, box["y"] + box["height"] / 2)
+    deck.page.mouse.down()
+    deck.page.mouse.move(x, 0)
+    deck.page.mouse.up()
+    # 80 pixels, give or take rounding to a percentage of the window
+    assert deck.page.locator(".pp-transcript").bounding_box()["height"] == pytest.approx(80, abs=3)
+
+    # Double-click goes back to the default
+    splitter.dblclick()
+    assert editor_height(deck) == pytest.approx(original, abs=1)
+
+    # And the keyboard moves it too
+    splitter.focus()
+    deck.page.keyboard.press("ArrowUp")
+    assert editor_height(deck) > original + 20
+
+
 def test_scratchpad_survives_reload(deck, address):
     deck.open(address)
     deck.open_scratchpad()

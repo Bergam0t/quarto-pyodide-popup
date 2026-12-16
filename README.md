@@ -239,6 +239,7 @@ The main variables:
 | `--pp-syntax-keyword`, `-string`, `-number`, `-comment`, `-function` | syntax colours in the editor |
 | `--pp-font`, `--pp-mono-font`, `--pp-radius` | fonts, and the window's rounded corners |
 | `--pp-color-scheme` | `light` or `dark`, for scrollbars and checkboxes to match (unset: the deck's) |
+| `--pp-editor-size` | the editor's share of the window's height, `38%` unless you drag the line above Run |
 
 The full list, with the default value of each, is at the top of
 `_extensions/pyodide-popup/pyodide-popup.css`. For a light window, set the
@@ -253,6 +254,7 @@ deck has a complete light style.
 | Ctrl+L | clear the scratchpad (code, output and variables) |
 | Stop | interrupt a stuck run (Python restarts) |
 | A− / A+ | change the text size |
+| Drag the line above Run | share the height between output and code (double-click it to reset) |
 | Esc, ✕, or click outside | close |
 
 The value of the last line is shown, as in a notebook. pandas DataFrames show as
