@@ -42,8 +42,9 @@ jobs:
         with:
           version: "1.4.557"
 
-      # The example uses the sammi-brand house style, which isn't part of this
-      # extension: test a copy with plain revealjs, so this job only checks
-      # pyodide-popup against old Quarto
-      - run: sed 's/^  sammi-brand-revealjs:/  revealjs:/' example-revealjs.qmd > example-plain.qmd
+      # The example uses the sammi-brand house style and the show-code filter,
+      # which aren't part of this extension: test a copy with plain revealjs and
+      # without show-code, so this job only checks pyodide-popup against old
+      # Quarto. The slides' .show-code classes are harmless without the filter.
+      - run: sed -e 's/^  sammi-brand-revealjs:/  revealjs:/' -e '/^  - show-code$/d' example-revealjs.qmd > example-plain.qmd
       - run: quarto render example-plain.qmd

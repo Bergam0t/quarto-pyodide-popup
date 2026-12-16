@@ -21,10 +21,14 @@ jobs:
 
       - uses: quarto-dev/quarto-actions/setup@v2
 
-      # The house style for the example only: installed here rather than
-      # committed, so `quarto add` of this repo doesn't install it too
+      # The house style and the View code button are for the example only:
+      # installed here rather than committed, so `quarto add` of this repo
+      # doesn't install them too
       - name: Install the brand for the example
         run: quarto add bergam0t/quarto-sammi-brand --no-prompt
+
+      - name: Install show-code for the example
+        run: quarto add bergam0t/quarto-show-code --no-prompt
 
       # Python runs in the viewer's browser, so none is needed here.
       - name: Render the deck as the site's home page

@@ -5,6 +5,7 @@ format:
     chalkboard: true
 filters:
   - pyodide-popup
+  - show-code
 pyodide-popup:
   packages: [numpy, pandas, matplotlib, plotly]
   files: [example-data/waits.csv]
@@ -31,14 +32,14 @@ gives this:
 print("hello")
 ```
 
-## A print loop
+## A print loop {.show-code}
 
 ```{.python .pyodide-try show-code="true"}
 for i in range(5):
     print(f"patient {i} arrived")
 ```
 
-## A DataFrame
+## A DataFrame {.show-code}
 
 ```{.python .pyodide-try show-code="true" label="Run this"}
 import pandas as pd
@@ -47,7 +48,7 @@ df = pd.DataFrame({"nurse": ["A", "B"], "patients": [4, 7]})
 df
 ```
 
-## A plot
+## A plot {.show-code}
 
 ```{.python .pyodide-try show-code="true"}
 import matplotlib.pyplot as plt
@@ -59,7 +60,7 @@ plt.title("A sine wave")
 plt.show()
 ```
 
-## An interactive plot
+## An interactive plot {.show-code}
 
 Hover over the points, drag to zoom, and double-click to zoom back out.
 
@@ -74,7 +75,7 @@ px.scatter(
 )
 ```
 
-## Running straight away
+## Running straight away {.show-code}
 
 With `autorun="true"`, one click shows the result.
 
@@ -82,7 +83,7 @@ With `autorun="true"`, one click shows the result.
 sum(range(101))
 ```
 
-## A data file
+## A data file {.show-code}
 
 The deck's header lists `files: [example-data/waits.csv]`.
 
@@ -118,7 +119,7 @@ long_waits = waits[waits["wait"] > 10]
 long_waits
 ```
 
-## Sharing variables
+## Sharing variables {.show-code}
 
 This button has the same `group="waits"`. Run the one on the previous slide first.
 
@@ -126,7 +127,7 @@ This button has the same `group="waits"`. Run the one on the previous slide firs
 long_waits["wait"].mean()
 ```
 
-## An error
+## An error {.show-code}
 
 ```{.python .pyodide-try show-code="true"}
 def mean(values):
@@ -135,7 +136,7 @@ def mean(values):
 mean([])
 ```
 
-## A stuck loop
+## A stuck loop {.show-code}
 
 Run it, then press **Stop**.
 
@@ -160,7 +161,7 @@ print("You couldn't see this code until you opened the window")
 print("You couldn't see this code until you opened the window")
 ```
 
-## Customising the button
+## Customising the button {.show-code}
 
 Change the text with `label`, and the look with CSS. Put a block inside a div
 with a class to style just that button.
@@ -195,7 +196,7 @@ print("This button has its own label and style")
 print("This one has the default label and style")
 ```
 
-## Styling the window
+## Styling the window {.show-code}
 
 The window's colours are CSS variables. Set them on `.pyodide-popup` for every
 window, or add `popup-class="cream"` to a block for just its window:
@@ -288,7 +289,7 @@ print(mean([4, 7, 12]), "minutes")
 "done"
 ```
 
-## An ordinary code block
+## An ordinary code block {.show-code}
 
 ```{.python}
 print("this one has no button")
@@ -336,7 +337,7 @@ pyodide-popup:
 : {tbl-colwidths="[22,16,62]"}
 :::
 
-## Awkward characters
+## Awkward characters {.show-code}
 
 ```{.python .pyodide-try show-code="true"}
 html = "<!-- <script></script> -->"
