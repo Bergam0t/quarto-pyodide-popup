@@ -342,3 +342,25 @@ pyodide-popup:
 html = "<!-- <script></script> -->"
 print(html, "& 'quotes'", "\\n")
 ```
+
+## Installing
+
+Add the extension to your project:
+
+```bash
+quarto add Bergam0t/quarto-pyodide-popup
+```
+
+Then add the filter to your deck's YAML. The extension does nothing without it:
+
+```yaml
+filters:
+  - pyodide-popup
+```
+
+To use packages that don't ship with Pyodide, list them under `packages`:
+
+```yaml
+pyodide-popup:
+  packages: [plotly]
+```
