@@ -113,7 +113,7 @@ class Deck:
         self.page.wait_for_function("window.Reveal && window.Reveal.isReady()")
 
     def open_scratchpad(self):
-        self.page.keyboard.press("y")
+        self.page.keyboard.press("u")
         expect(self.window).to_be_visible()
 
     def close(self):

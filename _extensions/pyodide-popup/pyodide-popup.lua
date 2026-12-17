@@ -9,7 +9,7 @@
 -- Options (all optional):
 --
 --   pyodide-popup:
---     key: "y"               # opens and closes the scratchpad (letter or digit)
+--     key: "u"               # opens and closes the scratchpad (letter or digit)
 --     menu: true             # add an item to the Tools menu
 --     button: true           # small teacher button in the bottom-left corner
 --     preload: false         # false: load Python on first open. idle: warm up early
@@ -42,7 +42,7 @@
 -- only the finished page shows where each code block ended up.
 
 local options = {
-  key = "y",
+  key = "u",
   menu = true,
   button = true,
   preload = false,
@@ -244,7 +244,7 @@ local function setup(meta)
 
   quarto.doc.add_html_dependency({
     name = "pyodide-popup",
-    version = "0.3.0",
+    version = "0.4.0",
     scripts = {
       { path = "codemirror.js", afterBody = true },
       { path = "pyodide-popup.js", afterBody = true }

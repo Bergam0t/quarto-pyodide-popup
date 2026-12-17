@@ -8,7 +8,7 @@
   "use strict";
 
   const defaults = {
-    key: "y",
+    key: "u",
     menu: true,
     button: true,
     preload: false,
@@ -21,8 +21,8 @@
   const config = Object.assign({}, defaults, window.PyodidePopupConfig || {});
 
   if (!/^[a-z0-9]$/i.test(config.key)) {
-    console.warn("pyodide-popup: key must be a letter or digit, using 'y'");
-    config.key = "y";
+    console.warn("pyodide-popup: key must be a letter or digit, using 'u'");
+    config.key = "u";
   }
 
   const KEY_LABEL = config.key.toUpperCase();

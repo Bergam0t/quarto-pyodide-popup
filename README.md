@@ -33,7 +33,7 @@ filters:
 
 ### The scratchpad (for whoever is presenting)
 
-Open it with **Y**, the faint **Py** button in the bottom-left corner, or
+Open it with **U**, the faint **Py** button in the bottom-left corner, or
 **Python scratchpad** in the Tools menu.
 
 ![](readme_assets/demo_scratchpad.gif)
@@ -311,7 +311,7 @@ pyodide-popup:
 
 | Option | Default | What it does |
 |---|---|---|
-| `key` | `y` | letter or digit that opens and closes the scratchpad |
+| `key` | `u` | letter or digit that opens and closes the scratchpad |
 | `menu` | `true` | adds **Python scratchpad** to the Tools menu |
 | `button` | `true` | shows the **Py** button in the bottom-left corner |
 | `preload` | `false` | `idle` starts Python in the background once the deck is ready |
@@ -330,11 +330,11 @@ built for Pyodide.
 
 ### Changing the key
 
-**Y** is the default. To use another letter or digit, set `key`:
+**U** is the default. To use another letter or digit, set `key`:
 
 ```yaml
 pyodide-popup:
-  key: "u"
+  key: "i"
 ```
 
 You might need to, because Reveal keeps one action for each key. If another
@@ -342,7 +342,6 @@ extension uses the same key, only one of them works, and no warning is shown.
 Press **?** to check: if this extension is missing from the list, another one
 has taken its key.
 
-Y is also chalkboard's key for the previous pen colour, so if you turn chalkboard on, move this one.
 
 Keys already in use:
 
@@ -351,8 +350,8 @@ Keys already in use:
 | Reveal | N, P, H, J, K, L, O, B, V, `.`, F, S (speaker view), G (jump to slide), A (only with auto-slide), ?, Space, Esc |
 | Quarto | M (menu), E (PDF export), R (scroll view); with chalkboard also C, B, D, X, Y, Del |
 | Plugins | Q (pointer); a11y: A (menu, which can be moved), T (transcript), P (pointer, when on), + - 0 |
-| These extensions | fragment-toggle W, pyodide-popup Y, stlite-popup Z |
-| Free | I, U, and the digits 1 to 9 |
+| These extensions | fragment-toggle W, pyodide-popup U, stlite-popup Z |
+| Free | I, and the digits 1 to 9 |
 
 ## Good to know
 
