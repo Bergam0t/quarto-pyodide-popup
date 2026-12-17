@@ -328,6 +328,32 @@ are loaded automatically, including those imported by your setup code and `.py`
 files. List anything else from PyPI under `packages`; it must be pure Python or
 built for Pyodide.
 
+### Changing the key
+
+**Y** is the default. To use another letter or digit, set `key`:
+
+```yaml
+pyodide-popup:
+  key: "u"
+```
+
+You might need to, because Reveal keeps one action for each key. If another
+extension uses the same key, only one of them works, and no warning is shown.
+Press **?** to check: if this extension is missing from the list, another one
+has taken its key.
+
+Y is also chalkboard's key for the previous pen colour, so if you turn chalkboard on, move this one.
+
+Keys already in use:
+
+| From | Keys |
+|---|---|
+| Reveal | N, P, H, J, K, L, O, B, V, `.`, F, S (speaker view), G (jump to slide), A (only with auto-slide), ?, Space, Esc |
+| Quarto | M (menu), E (PDF export), R (scroll view); with chalkboard also C, B, D, X, Y, Del |
+| Plugins | Q (pointer); a11y: A (menu, which can be moved), T (transcript), P (pointer, when on), + - 0 |
+| These extensions | fragment-toggle W, pyodide-popup Y, stlite-popup Z |
+| Free | I, U, and the digits 1 to 9 |
+
 ## Good to know
 
 - Python isn't downloaded until the window is first opened, unless
